@@ -35,6 +35,7 @@ fi
 
 python3 "$MULTI_RUNTIME_INTEGRATION"
 python3 "$ROOT_DIR/scripts/integrate-extreme-presets.py"
+python3 "$ROOT_DIR/scripts/integrate-bionic-runtime.py"
 python3 "$ROOT_DIR/scripts/validate-runtime-matrix.py" --self-test
 
 APP_JAVA="$APP_DIR/app/src/main/java/com/winlator"
