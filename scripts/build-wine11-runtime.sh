@@ -59,6 +59,7 @@ make install DESTDIR="$STAGE_DIR"
 [[ -d "$WINE_ROOT/lib/wine/x86_64-windows" ]] || fail "x86-64 Windows PE libraries are missing"
 [[ -d "$WINE_ROOT/lib/wine/i386-windows" ]] || fail "i386 Windows PE libraries are missing"
 [[ -d "$WINE_ROOT/lib/wine/x86_64-unix" ]] || fail "x86-64 Unix libraries are missing"
+[[ -s "$WINE_ROOT/lib/wine/x86_64-unix/ntdll.so" ]] || fail "Required Wine Unix loader library ntdll.so is missing"
 
 file "$WINE_ROOT/bin/wine" | grep -Eq 'ELF 64-bit.*x86-64' \
   || fail "bin/wine is not an x86-64 Linux ELF executable"
@@ -68,6 +69,12 @@ readelf -h "$WINE_ROOT/bin/wine" | grep -q 'Machine:.*Advanced Micro Devices X86
 runtime_ld_path="$WINE_ROOT/lib:$WINE_ROOT/lib/wine/x86_64-unix"
 missing_libs="$(LD_LIBRARY_PATH="$runtime_ld_path" ldd "$WINE_ROOT/bin/wine" 2>&1 | grep 'not found' || true)"
 [[ -z "$missing_libs" ]] || fail "Unresolved Wine loader dependencies:\n$missing_libs"
+
+# ntdll.so is loaded dynamically by Wine after the ELF loader has started.
+# Checking only bin/wine with ldd misses the exact class of failure reported
+# by Box64 during manual import.
+ntdll_missing_libs="$(LD_LIBRARY_PATH="$runtime_ld_path" ldd "$WINE_ROOT/lib/wine/x86_64-unix/ntdll.so" 2>&1 | grep 'not found' || true)"
+[[ -z "$ntdll_missing_libs" ]] || fail "Unresolved ntdll.so dependencies:\n$ntdll_missing_libs"
 
 version_output="$(LD_LIBRARY_PATH="$runtime_ld_path" "$WINE_ROOT/bin/wine" --version 2>&1)"
 echo "Wine loader reported: $version_output"
