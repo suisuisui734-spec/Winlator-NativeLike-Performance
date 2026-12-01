@@ -44,7 +44,8 @@ replace_once(fragment,
     "ContainersFragment stock RootFS installer import")
 replace_once(fragment,
     "            if (!RootFS.find(getContext()).isValid()) return false;\n",
-    """            if (!RootFS.find(getContext()).isValid()) {
+    """            RootFS rootFS = RootFS.find(getContext());
+            if (!rootFS.isValid() || rootFS.getVersion() < RootFSInstaller.LATEST_VERSION) {
                 MainActivity activity = (MainActivity)getActivity();
                 if (activity != null) {
                     Toast.makeText(activity, "System files are missing or incomplete. Setup will retry.", Toast.LENGTH_LONG).show();
