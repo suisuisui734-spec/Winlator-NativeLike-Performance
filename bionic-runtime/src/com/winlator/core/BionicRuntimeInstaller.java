@@ -284,8 +284,9 @@ public final class BionicRuntimeInstaller {
     public static boolean extractPrefixPack(Context context, String runtimeId, File containerDir) {
         File dir = getRuntimeDir(context, runtimeId);
         if (dir == null) return false;
-        File staging = new File(context.getCacheDir(), "prefix-" + safeId(runtimeId));
+        File staging = null;
         try {
+            staging = new File(context.getCacheDir(), "prefix-" + safeId(runtimeId));
             JSONObject p = new JSONObject(FileUtils.readString(new File(dir, "profile.json"))).getJSONObject("proton");
             File pack = new File(dir, safeRelativePath(p.optString("prefixPack", "prefixPack.txz")));
             FileUtils.delete(staging);
@@ -324,7 +325,7 @@ public final class BionicRuntimeInstaller {
             Log.e("BionicRuntimeInstaller", "Prefix import failed", e);
             return false;
         } finally {
-            FileUtils.delete(staging);
+            if (staging != null) FileUtils.delete(staging);
         }
     }
 
