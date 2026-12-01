@@ -49,6 +49,7 @@ jobs:
         run: |
           python3 scripts/validate-config.py
           python3 -m py_compile scripts/*.py
+          python3 scripts/validate-bionic-runtime.py
           python3 scripts/validate-runtime-matrix.py --self-test
           test -f scripts/integrate-multi-runtime.py
           test -f scripts/integrate-extreme-presets.py
