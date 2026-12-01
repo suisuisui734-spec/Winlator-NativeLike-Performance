@@ -48,6 +48,7 @@ jobs:
       - name: Validate project configuration
         run: |
           python3 scripts/validate-config.py
+          python3 scripts/validate-runtime-matrix.py --self-test
           test -f scripts/integrate-multi-runtime.py
           ! test -f scripts/integrate-manual-wine11.py
           ! test -f scripts/build-wine11-runtime.sh
