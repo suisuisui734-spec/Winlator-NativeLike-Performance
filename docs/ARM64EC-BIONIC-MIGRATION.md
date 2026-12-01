@@ -44,12 +44,12 @@ Component notes and compatibility descriptions: https://github.com/Arihany/Winla
 
 ## Presets
 
-- FEXCore Balanced is the safe default; TSO remains enabled.
+- FEXCore Balanced maps to the upstream INTERMEDIATE preset; TSO remains enabled.
 - FEXCore Extreme is an explicit experimental option. Its aggressive settings disable TSO-related safeguards and can reduce compatibility. It must not be the default.
-- Box64 Extreme remains available only for the separate glibc/x86_64 mode, and only if the integrated Box64 build actually registers an EXTREME preset. It is not a valid setting for ARM64EC containers.
+- This branch integrates a real Box64 EXTREME preset in Box64PresetManager for the separate glibc/x86_64 mode. It is not a valid setting for ARM64EC containers. Its documented settings and warning are defined in config/component-profiles.json.
 - Never show a preset name that has no implementation behind it.
 
-The detailed values live in config/component-profiles.json. The project validator checks that incompatible translator/ABI combinations are rejected.
+The FEXCore settings use the actual FEX environment-variable names (including the TSOENABLED suffix). Box64 Extreme uses supported Box64 options including BIGBLOCK=3, FORWARD=1024 and PAUSE=1. Detailed values live in config/component-profiles.json. The project validator checks translator/ABI mappings and rejects incompatible combinations.
 
 ## Build and test sequence
 
@@ -71,4 +71,4 @@ A passing source build or CI manifest check does not prove container startup, gr
 
 ## Current migration status
 
-This branch introduces the architecture contract, component selection rules, and validation. **The Bionic launcher, ImageFS provisioning, ARM64EC prefix flow and per-container UI/dispatch are not yet integrated into the pinned Android app.** Until those source changes and device tests pass, the APK must continue to present the existing glibc + Box64 mode only. This explicit gate prevents a fake Proton ARM64EC option from being shipped.
+This branch now includes the architecture contract, component selection rules, compatibility validator, and a functioning Box64 EXTREME preset integration for the existing glibc path. **The Bionic launcher, ImageFS provisioning, ARM64EC prefix flow and per-container UI/dispatch are not yet integrated into the pinned Android app.** Until those source changes and device tests pass, the APK must continue to present the existing glibc + Box64 mode only. This explicit gate prevents a fake Proton ARM64EC option from being shipped.
