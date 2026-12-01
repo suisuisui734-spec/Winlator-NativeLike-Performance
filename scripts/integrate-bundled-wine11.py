@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Apply the NativeLike bundled Wine 11 integration to the pinned Winlator app."""
+from pathlib import Path
+import shutil
+import sys
+
+root = Path(__file__).resolve().parents[1]
+app = root / "upstream" / "winlator" / "app"
+source_class = root / "runtime-bundle" / "src" / "com" / "winlator" / "core" / "BundledWineRuntimeInstaller.java"
+manifest_source = root / "runtime-bundle" / "assets" / "runtime" / "wine11" / "manifest.json"
+
+rootfs_installer = app / "app/src/main/java/com/winlator/xenvironment/RootFSInstaller.java"
+wine_installer = app / "app/src/main/java/com/winlator/core/WineInstaller.java"
+
+for required in (source_class, manifest_source, rootfs_installer, wine_installer):
+    if not required.is_file():
+        sys.exit(f"ERROR: required integration input is missing: {required}")
+
+rootfs_text = rootfs_installer.read_text(encoding="utf-8")
+if "import com.winlator.core.BundledWineRuntimeInstaller;" not in rootfs_text:
+    anchor = "import com.winlator.core.AppUtils;\n"
+    if rootfs_text.count(anchor) != 1:
+        sys.exit("ERROR: RootFSInstaller import anchor changed; refusing an unsafe source edit")
+    rootfs_text = rootfs_text.replace(anchor, anchor + "import com.winlator.core.BundledWineRuntimeInstaller;\n", 1)
+
+success_anchor = "                resetContainerRFSVersions(activity);\n"
+success_call = "                BundledWineRuntimeInstaller.installIfAvailable(activity);\n"
+if success_call not in rootfs_text:
+    if rootfs_text.count(success_anchor) != 1:
+        sys.exit("ERROR: RootFSInstaller post-install anchor changed; refusing an unsafe source edit")
+    rootfs_text = rootfs_text.replace(success_anchor, success_anchor + success_call, 1)
+
+method_old = """    public static void installIfNeeded(final MainActivity activity) {
+        RootFS rootFS = RootFS.find(activity);
+        if (!rootFS.isValid() || rootFS.getVersion() < LATEST_VERSION) install(activity);
+    }"""
+method_new = """    public static void installIfNeeded(final MainActivity activity) {
+        RootFS rootFS = RootFS.find(activity);
+        if (!rootFS.isValid() || rootFS.getVersion() < LATEST_VERSION) install(activity);
+        else BundledWineRuntimeInstaller.installIfAvailable(activity);
+    }"""
+if method_new not in rootfs_text:
+    if rootfs_text.count(method_old) != 1:
+        sys.exit("ERROR: RootFSInstaller installIfNeeded anchor changed; refusing an unsafe source edit")
+    rootfs_text = rootfs_text.replace(method_old, method_new, 1)
+rootfs_installer.write_text(rootfs_text, encoding="utf-8")
+
+# The existing WineInstaller.generateWineprefix() is the authoritative prefix
+# generation and container-pattern creation path. This integration deliberately
+# reuses it instead of creating a second Wine prefix implementation.
+wine_text = wine_installer.read_text(encoding="utf-8")
+required_wine_anchor = "public static void generateWineprefix(WineInfo wineInfo, XEnvironment environment)"
+if wine_text.count(required_wine_anchor) != 1:
+    sys.exit("ERROR: upstream WineInstaller API changed; review prefix-generation integration")
+if "container-pattern-"+ "wineInfo.fullVersion()" not in wine_text:
+    sys.exit("ERROR: upstream versioned Wine container-pattern lifecycle changed")
+
+# Copy app-side installer source and its manifest into the app module's assets.
+java_destination = app / "app/src/main/java/com/winlator/core/BundledWineRuntimeInstaller.java"
+java_destination.parent.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(source_class, java_destination)
+
+assets_destination = app / "app/src/main/assets/runtime/wine11"
+assets_destination.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(manifest_source, assets_destination / "manifest.json")
+
+archive_source = manifest_source.parent / "wine11-runtime.tzst"
+archive_destination = assets_destination / "wine11-runtime.tzst"
+if archive_source.is_file():
+    shutil.copyfile(archive_source, archive_destination)
+else:
+    # A disabled manifest is valid for source-only builds; the installer is a no-op.
+    archive_destination.unlink(missing_ok=True)
+
+print("Applied bundled Wine 11 source integration.")
+print("WineInstaller's upstream prefix-generation flow remains the single prefix authority.")
+if not archive_source.is_file():
+    print("NOTE: Wine 11 payload is not included; installer will safely retain upstream Wine.")
