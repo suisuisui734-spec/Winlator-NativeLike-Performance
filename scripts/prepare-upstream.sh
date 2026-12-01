@@ -29,8 +29,8 @@ from pathlib import Path
 app = Path("upstream/winlator/app/app/src/main/java/com/winlator")
 fragment = app / "ContainersFragment.java"
 source = fragment.read_text(encoding="utf-8")
-old_import = "import android.widget.TextView;\n"
-new_import = "import android.widget.TextView;\nimport android.widget.Toast;\n"
+old_import = "import android.widget.PopupMenu;\n"
+new_import = "import android.widget.PopupMenu;\nimport android.widget.Toast;\n"
 if new_import not in source:
     if source.count(old_import) != 1:
         raise SystemExit("ContainersFragment Toast import anchor mismatch")
