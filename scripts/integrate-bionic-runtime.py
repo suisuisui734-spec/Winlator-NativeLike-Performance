@@ -482,7 +482,7 @@ settings = replace_once(settings,
         View fragmentView = getView();
         TextView status = fragmentView == null ? null : fragmentView.findViewById(R.id.TVBionicSetupStatus);
         preloaderDialog.show(R.string.preparing_installation);
-        BionicRuntimeSetupManager.setupRequiredComponentsAsync(context,
+        BionicRuntimeSetupManager.setupBundledComponentsAsync(context,
             (component, downloadedBytes, totalBytes) -> {
                 if (status == null) return;
                 String label = component;
@@ -540,14 +540,14 @@ settings_xml = replace_once(settings_xml,
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Download and install required Bionic components automatically. Large packages stay outside the APK." />
+                        android:text="Install the Bionic ImageFS, Proton ARM64EC and FEXCore packages embedded in this APK. No runtime download is needed." />
 
                     <Button
                         style="@style/ButtonNeutral"
                         android:id="@+id/BTSetupBionicRuntime"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Download &amp; install Bionic runtime" />
+                        android:text="Install embedded Bionic runtime (offline)" />
 
                     <TextView
                         android:id="@+id/TVBionicSetupStatus"
@@ -600,7 +600,7 @@ settings_xml_file.write_text(settings_xml, encoding="utf-8")
 detail_file = JAVA / "ContainerDetailFragment.java"
 detail = detail_file.read_text(encoding="utf-8")
 detail = replace_once(detail, "import com.winlator.core.AppUtils;\n",
-    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.container.DXWrappers;\n",
+    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\nimport com.winlator.container.DXWrappers;\n",
     "Container detail Bionic import")
 detail = replace_once(detail, "import android.widget.TextView;\n",
     "import android.widget.TextView;\nimport android.widget.Toast;\n",
@@ -618,13 +618,18 @@ detail = replace_once(detail,
 
         final ArrayList<String> installedProtonIds = BionicRuntimeInstaller.getInstalledProtonIds(context);
         final ArrayList<String> installedFexVersions = BionicRuntimeInstaller.getInstalledFexCoreVersions(context);
-        final boolean bionicReady = BionicRuntimeInstaller.isImageFsReady(context)
-                && !installedProtonIds.isEmpty() && !installedFexVersions.isEmpty();
+        final boolean[] bionicReady = { BionicRuntimeInstaller.isImageFsReady(context)
+                && !installedProtonIds.isEmpty() && !installedFexVersions.isEmpty() };
+        final boolean[] bionicSetupPending = { false };
 
         final Spinner sProtonRuntime = view.findViewById(R.id.SProtonRuntime);
-        sProtonRuntime.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, installedProtonIds));
+        final ArrayAdapter<String> protonAdapter = new ArrayAdapter<>(context,
+                android.R.layout.simple_spinner_dropdown_item, installedProtonIds);
+        sProtonRuntime.setAdapter(protonAdapter);
         final Spinner sFexCoreVersion = view.findViewById(R.id.SFexCoreVersion);
-        sFexCoreVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, installedFexVersions));
+        final ArrayAdapter<String> fexCoreAdapter = new ArrayAdapter<>(context,
+                android.R.layout.simple_spinner_dropdown_item, installedFexVersions);
+        sFexCoreVersion.setAdapter(fexCoreAdapter);
         final Spinner sFexCorePreset = view.findViewById(R.id.SFexCorePreset);
         ArrayList<String> fexPresets = new ArrayList<>(Arrays.asList("STABILITY", "COMPATIBILITY", "INTERMEDIATE", "PERFORMANCE", "EXTREME"));
         sFexCorePreset.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, fexPresets));
@@ -640,7 +645,7 @@ detail = replace_once(detail,
                 sProtonRuntime.setEnabled(false);
             }
         } else {
-            sContainerVariant.setSelection(bionicReady ? 1 : 0);
+            sContainerVariant.setSelection(bionicReady[0] ? 1 : 0);
         }
 
         Runnable updateRuntimeVisibility = () -> {
@@ -650,9 +655,40 @@ detail = replace_once(detail,
         };
         sContainerVariant.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View item, int position, long id) {
-                if (position == 1 && !bionicReady) {
-                    Toast.makeText(context, "Import Bionic ImageFS, Proton ARM64EC and FEXCore from Settings first.", Toast.LENGTH_LONG).show();
+                if (position == 1 && !bionicReady[0]) {
                     sContainerVariant.setSelection(0);
+                    if (bionicSetupPending[0]) return;
+                    bionicSetupPending[0] = true;
+                    Toast.makeText(context,
+                            "Installing embedded Bionic runtime from this APK. Internet is not required.",
+                            Toast.LENGTH_LONG).show();
+                    BionicRuntimeSetupManager.setupBundledComponentsAsync(context,
+                        (component, completedBytes, totalBytes) -> { },
+                        (success, message) -> {
+                            bionicSetupPending[0] = false;
+                            if (!success) {
+                                Toast.makeText(context, "Embedded runtime setup failed: " + message,
+                                        Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            installedProtonIds.clear();
+                            installedProtonIds.addAll(BionicRuntimeInstaller.getInstalledProtonIds(context));
+                            installedFexVersions.clear();
+                            installedFexVersions.addAll(BionicRuntimeInstaller.getInstalledFexCoreVersions(context));
+                            protonAdapter.notifyDataSetChanged();
+                            fexCoreAdapter.notifyDataSetChanged();
+                            bionicReady[0] = BionicRuntimeInstaller.isImageFsReady(context)
+                                    && !installedProtonIds.isEmpty() && !installedFexVersions.isEmpty();
+                            if (!bionicReady[0]) {
+                                Toast.makeText(context, "Embedded runtime installation is incomplete.",
+                                        Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            sContainerVariant.setSelection(1);
+                            updateRuntimeVisibility.run();
+                            Toast.makeText(context, "Embedded Bionic runtime is ready. You can create the container.",
+                                    Toast.LENGTH_LONG).show();
+                        });
                     return;
                 }
                 updateRuntimeVisibility.run();
@@ -684,7 +720,7 @@ detail = replace_once(detail,
 
                     boolean createBionic = sContainerVariant.getSelectedItemPosition() == 1;
                     if (createBionic) {
-                        if (!bionicReady || sProtonRuntime.getSelectedItem() == null || sFexCoreVersion.getSelectedItem() == null) {
+                        if (!bionicReady[0] || sProtonRuntime.getSelectedItem() == null || sFexCoreVersion.getSelectedItem() == null) {
                             Toast.makeText(context, "Bionic runtime components are incomplete. Import them in Settings.", Toast.LENGTH_LONG).show();
                             return;
                         }
@@ -764,5 +800,12 @@ detail_xml = replace_once(detail_xml,
     "Container detail Bionic UI")
 detail_xml_file.write_text(detail_xml, encoding="utf-8")
 
-print("Integrated Bionic runtime import UI and per-container ARM64EC/FEXCore selection.")
+gradle_file = APP / "app/build.gradle"
+gradle_text = gradle_file.read_text(encoding="utf-8")
+gradle_text = replace_once(gradle_text, "    ndkVersion '24.0.8215888'\\n",
+    "    aaptOptions {\\n        noCompress 'txz', 'wcp'\\n    }\\n\\n    ndkVersion '24.0.8215888'\\n",
+    "Preserve precompressed Bionic APK assets")
+gradle_file.write_text(gradle_text, encoding="utf-8")
+
+print("Integrated embedded Bionic runtime setup, per-container ARM64EC/FEXCore selection and APK assets.")
 
