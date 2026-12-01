@@ -99,6 +99,12 @@ jobs:
             runtime-bundle/assets/runtime/wine11/manifest.json
           key: wine11-manual-runtime-${{ runner.os }}-${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
 
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Locate Android SDK
         shell: bash
         run: |
