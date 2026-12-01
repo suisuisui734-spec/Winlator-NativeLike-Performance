@@ -249,6 +249,8 @@ s = replace_method(s, "    private Container createContainer(JSONObject data)", 
                 File runtimeWine = BionicRuntimeInstaller.getRuntimeWine(context, runtimeId);
                 patternReady = BionicRuntimeInstaller.isImageFsReady(context)
                         && runtimeWine != null && runtimeWine.isFile()
+                        // Extract app-specific WinHandler/WFM files from the pinned official pattern first.
+                        && extractContainerPatternFile(WineInfo.MAIN_WINE_INFO.identifier(), containerDir)
                         && BionicRuntimeInstaller.extractPrefixPack(context, runtimeId, containerDir)
                         && BionicRuntimeInstaller.stageFexCore(context, container.getFexCoreVersion(), containerDir);
                 // First Bionic profile is Mali-safe: system GLES/OpenGL + WineD3D.
