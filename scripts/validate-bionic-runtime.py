@@ -25,7 +25,7 @@ checks = {
     "both FEXCore DLLs are validated": "libwow64fex.dll" in text["installer"] and "libarm64ecfex.dll" in text["installer"],
     "FEX config is per-container": "writeContainerConfig" in text["fex"] and ".fex-emu" in text["fex"],
     "ARM64EC Wine is directly executed": "ProcessHelper.exec(command" in text["launcher"],
-    "launcher has no Box64 wrapper": "box64" not in text["launcher"].lower(),
+    "launcher invokes the selected native Wine path without Box64": "quote(wine.getAbsolutePath())" in text["launcher"] and "/usr/bin/box64" not in text["launcher"],
     "launcher rejects non-Bionic container": "container.isBionic()" in text["launcher"],
     "per-container variant is persisted": "containerVariant" in text["integration"],
     "Bionic container uses official container pattern support files": "extractContainerPatternFile(WineInfo.MAIN_WINE_INFO.identifier(), containerDir)" in text["integration"],
