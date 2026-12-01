@@ -677,7 +677,7 @@ settings_xml_file.write_text(settings_xml, encoding="utf-8")
 detail_file = JAVA / "ContainerDetailFragment.java"
 detail = detail_file.read_text(encoding="utf-8")
 detail = replace_once(detail, "import com.winlator.core.AppUtils;\n",
-    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\nimport com.winlator.container.DXWrappers;\n",
+    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\nimport com.winlator.container.DXWrappers;\nimport com.winlator.xenvironment.RootFS;\n",
     "Container detail Bionic import")
 detail = replace_once(detail, "import android.widget.TextView;\n",
     "import android.app.ProgressDialog;\nimport android.widget.TextView;\nimport android.widget.Toast;\n",
@@ -698,6 +698,10 @@ detail = replace_once(detail,
         final boolean[] bionicReady = { BionicRuntimeInstaller.isImageFsReady(context)
                 && !installedProtonIds.isEmpty() && !installedFexVersions.isEmpty() };
         final boolean[] bionicSetupPending = { false };
+        final boolean autoSelectBionic = !isEditMode()
+                && !RootFS.find(context, false).isValid()
+                && BionicRuntimeSetupManager.hasBundledPayloads(context)
+                && !bionicReady[0];
 
         final Spinner sProtonRuntime = view.findViewById(R.id.SProtonRuntime);
         final ArrayAdapter<String> protonAdapter = new ArrayAdapter<>(context,
@@ -787,6 +791,10 @@ detail = replace_once(detail,
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         });
         updateRuntimeVisibility.run();
+        if (autoSelectBionic) {
+            // With no glibc RootFS, guide the first-run flow directly into the bundled Bionic setup.
+            sContainerVariant.post(() -> sContainerVariant.setSelection(1));
+        }
 """,
     "Container detail ABI and runtime selector")
 detail = replace_once(detail,
