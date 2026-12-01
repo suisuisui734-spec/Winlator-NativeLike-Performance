@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
@@ -58,7 +59,8 @@ public final class Wine11RuntimeImporter {
         }
 
         Context appContext = context.getApplicationContext();
-        Executors.newSingleThreadExecutor().execute(() -> {
+        ExecutorService importExecutor = Executors.newSingleThreadExecutor();
+        importExecutor.execute(() -> {
             File archiveFile = new File(appContext.getCacheDir(), "wine11-runtime-import.tzst");
             File installedWineDir = RootFS.find(appContext).getInstalledWineDir();
             // Keep the staging runtime inside WineInstaller's preinstall area so
@@ -98,6 +100,9 @@ public final class Wine11RuntimeImporter {
                 Log.e(TAG, "Wine 11 manual import failed", exception);
                 IMPORTING.set(false);
                 deliver(callback, null);
+            }
+            finally {
+                importExecutor.shutdown();
             }
         });
     }
