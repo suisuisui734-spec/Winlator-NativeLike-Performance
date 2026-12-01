@@ -78,7 +78,7 @@ public final class Wine11RuntimeImporter {
                 validateExtractedRuntime(stagingDir);
 
                 // This invokes the existing Box64-backed Wine version probe.
-                WineInstaller.findWineVersionAsync(appContext, stagingDir, wineInfo -> {
+                WineInstaller.findWineVersionAsync(context, stagingDir, wineInfo -> {
                     IMPORTING.set(false);
                     if (wineInfo == null || !"11.0".equals(wineInfo.fullVersion())) {
                         FileUtils.delete(stagingDir);
@@ -101,9 +101,10 @@ public final class Wine11RuntimeImporter {
 
     private static JSONObject readPackageAndArchive(Context context, Uri packageUri, File archiveFile) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (InputStream source = context.getContentResolver().openInputStream(packageUri);
+        InputStream opened = context.getContentResolver().openInputStream(packageUri);
+        if (opened == null) throw new IOException("Unable to open selected package");
+        try (InputStream source = opened;
              ZipInputStream zip = new ZipInputStream(new BufferedInputStream(source))) {
-            if (source == null) throw new IOException("Unable to open selected package");
 
             ZipEntry manifestEntry = zip.getNextEntry();
             if (manifestEntry == null || manifestEntry.isDirectory() || !MANIFEST_NAME.equals(manifestEntry.getName())) {
