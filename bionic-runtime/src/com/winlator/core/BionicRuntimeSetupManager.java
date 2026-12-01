@@ -188,23 +188,43 @@ public final class BionicRuntimeSetupManager {
             String component,
             ProgressCallback progress) throws Exception {
         if (urls == null || urls.length == 0) throw new IOException("No download source configured");
+        File parent = destination.getParentFile();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs()))
+            throw new IOException("Unable to prepare download directory");
+
+        File part = new File(parent, destination.getName() + ".part");
         if (destination.exists() && destination.length() > 0L) {
             boolean sizeMatches = expectedSize <= 0L || destination.length() == expectedSize;
             boolean hashMatches = expectedSha256 == null
                     || expectedSha256.equalsIgnoreCase(sha256(destination));
             if (sizeMatches && hashMatches) {
-                postProgress(progress, component + " download already cached", destination.length(), destination.length());
+                postProgress(progress, component + " download already cached", destination.length(),
+                        expectedSize > 0L ? expectedSize : destination.length());
                 return;
             }
-            destination.delete();
+            if (!destination.delete())
+                throw new IOException("Unable to remove invalid cached " + component + " archive");
         }
 
-        File part = new File(destination.getParentFile(), destination.getName() + ".part");
+        long resumeFrom = part.isFile() ? part.length() : 0L;
+        if (expectedSize > 0L && resumeFrom > expectedSize) {
+            part.delete();
+            resumeFrom = 0L;
+        }
+        if (expectedSize > 0L && resumeFrom == expectedSize) {
+            if (expectedSha256 == null || expectedSha256.equalsIgnoreCase(sha256(part))) {
+                promoteDownload(part, destination, component);
+                postProgress(progress, component + " download verified", resumeFrom, expectedSize);
+                return;
+            }
+            part.delete();
+            resumeFrom = 0L;
+        }
+
         Exception lastError = null;
         for (String source : urls) {
             HttpURLConnection connection = null;
             try {
-                part.delete();
                 URL sourceUrl = new URL(source);
                 if (!"https".equalsIgnoreCase(sourceUrl.getProtocol()))
                     throw new IOException("Runtime downloads must use HTTPS");
@@ -215,19 +235,58 @@ public final class BionicRuntimeSetupManager {
                 connection.setInstanceFollowRedirects(true);
                 connection.setRequestProperty("User-Agent", "Winlator-NativeLike-Performance/1.0");
                 connection.setRequestProperty("Accept", "application/octet-stream");
+                if (resumeFrom > 0L) connection.setRequestProperty("Range", "bytes=" + resumeFrom + "-");
+
                 int response = connection.getResponseCode();
-                if (response != HttpURLConnection.HTTP_OK)
-                    throw new IOException("HTTP " + response + " while downloading " + component);
                 if (!"https".equalsIgnoreCase(connection.getURL().getProtocol()))
                     throw new IOException("Download redirected away from HTTPS");
 
-                long contentLength = connection.getContentLength();
-                if (expectedSize > 0L && contentLength > 0L && contentLength != expectedSize)
+                long appendOffset = resumeFrom;
+                long totalBytes = expectedSize;
+                if (response == HttpURLConnection.HTTP_PARTIAL) {
+                    String contentRange = connection.getHeaderField("Content-Range");
+                    java.util.regex.Matcher matcher = java.util.regex.Pattern
+                            .compile("bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)")
+                            .matcher(contentRange == null ? "" : contentRange);
+                    if (!matcher.matches()) {
+                        part.delete();
+                        resumeFrom = 0L;
+                        throw new IOException("Server returned an invalid Content-Range for " + component);
+                    }
+                    long rangeStart = Long.parseLong(matcher.group(1));
+                    long rangeEnd = Long.parseLong(matcher.group(2));
+                    if (rangeStart != resumeFrom || rangeEnd < rangeStart) {
+                        part.delete();
+                        resumeFrom = 0L;
+                        throw new IOException("Server resumed " + component + " at an unexpected byte offset");
+                    }
+                    if (!"*".equals(matcher.group(3))) {
+                        long advertisedTotal = Long.parseLong(matcher.group(3));
+                        if (expectedSize > 0L && advertisedTotal != expectedSize) {
+                            part.delete();
+                            resumeFrom = 0L;
+                            throw new IOException("Resumed " + component + " size differs from the pinned size");
+                        }
+                        totalBytes = advertisedTotal;
+                    }
+                } else if (response == HttpURLConnection.HTTP_OK) {
+                    // The host ignored Range (some mirrors/CDNs do this): safely restart from byte zero.
+                    appendOffset = 0L;
+                    resumeFrom = 0L;
+                    if (part.exists() && !part.delete())
+                        throw new IOException("Unable to restart incomplete " + component + " download");
+                } else {
+                    throw new IOException("HTTP " + response + " while downloading " + component);
+                }
+
+                long contentLength = connection.getContentLengthLong();
+                if (appendOffset == 0L && expectedSize > 0L && contentLength > 0L
+                        && contentLength != expectedSize)
                     throw new IOException("Published size does not match the pinned " + component + " package");
                 long maxBytes = expectedSize > 0L ? expectedSize : MAX_DOWNLOAD_BYTES;
-                long received = 0L;
+                long received = appendOffset;
                 try (InputStream input = new BufferedInputStream(connection.getInputStream(), BUFFER_SIZE);
-                     FileOutputStream fileOutput = new FileOutputStream(part);
+                     FileOutputStream fileOutput = new FileOutputStream(part, appendOffset > 0L);
                      BufferedOutputStream output = new BufferedOutputStream(fileOutput, BUFFER_SIZE)) {
                     byte[] buffer = new byte[BUFFER_SIZE];
                     int count;
@@ -237,39 +296,56 @@ public final class BionicRuntimeSetupManager {
                             throw new IOException(component + " download exceeded its size limit");
                         output.write(buffer, 0, count);
                         postProgress(progress, component, received,
-                                expectedSize > 0L ? expectedSize : contentLength);
+                                totalBytes > 0L ? totalBytes : contentLength);
                     }
                     output.flush();
                     fileOutput.getFD().sync();
                 }
 
                 if (received == 0L) throw new IOException(component + " download was empty");
-                if (expectedSize > 0L && received != expectedSize)
-                    throw new IOException("Downloaded " + component + " size does not match the pinned size");
-                if (expectedSha256 != null && !expectedSha256.equalsIgnoreCase(sha256(part)))
-                    throw new IOException("SHA-256 verification failed for " + component);
-
-                if (destination.exists() && !destination.delete())
-                    throw new IOException("Unable to replace cached " + component + " archive");
-                if (!part.renameTo(destination)) {
-                    copy(part, destination);
-                    if (destination.length() != part.length())
-                        throw new IOException("Unable to promote downloaded " + component + " archive");
-                    part.delete();
+                if (expectedSize > 0L && received != expectedSize) {
+                    resumeFrom = received;
+                    throw new IOException("Download interrupted; " + component + " can resume from byte " + received);
                 }
+                if (totalBytes > 0L && received != totalBytes) {
+                    resumeFrom = received;
+                    throw new IOException("Download interrupted; " + component + " can resume from byte " + received);
+                }
+                if (expectedSha256 != null && !expectedSha256.equalsIgnoreCase(sha256(part))) {
+                    part.delete();
+                    resumeFrom = 0L;
+                    throw new IOException("SHA-256 verification failed for " + component);
+                }
+
+                promoteDownload(part, destination, component);
                 postProgress(progress, component + " download verified", received,
-                        expectedSize > 0L ? expectedSize : received);
+                        totalBytes > 0L ? totalBytes : received);
                 return;
             } catch (Exception e) {
                 lastError = e;
                 Log.w(TAG, "Download source failed for " + component + ": " + source, e);
-                part.delete();
+                // Keep a valid partial file so a later attempt can resume it. A bad digest
+                // or invalid range was explicitly deleted above.
+                if (part.isFile()) resumeFrom = part.length();
             } finally {
                 if (connection != null) connection.disconnect();
             }
         }
         if (lastError != null) throw lastError;
         throw new IOException("Unable to download " + component);
+    }
+
+    private static void promoteDownload(File part, File destination, String component) throws IOException {
+        if (destination.exists() && !destination.delete())
+            throw new IOException("Unable to replace cached " + component + " archive");
+        if (!part.renameTo(destination)) {
+            copy(part, destination);
+            if (destination.length() != part.length()) {
+                destination.delete();
+                throw new IOException("Unable to promote downloaded " + component + " archive");
+            }
+            part.delete();
+        }
     }
 
     private static void copy(File source, File destination) throws IOException {
