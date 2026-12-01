@@ -29,3 +29,6 @@ scripts/build-wine11-runtime.sh builds the pinned source, validates the x86-64 E
 The tracked manifest remains payload-not-included until the build produces a valid archive. The source build and app workflow still require a successful Wine build CI run and device testing before the runtime can be considered production-ready.
 
 See docs/WINE11-RUNTIME-BUILD.md for the full build workflow.
+## New-container Wine selection
+
+When RootFS is ready, the bundled-runtime installer checks for Wine 11.0 and installs it once into the shared versioned Wine directory. This must happen before creating individual containers: Wine 11.0's prefix and container-pattern archive are shared installation assets, while each new container receives its own prefix from that pattern. The new-container Wine version spinner now automatically selects exact Wine 11.0 when it is present. Existing containers keep their saved Wine version and are not silently migrated. If the runtime payload is absent or installation fails, the upstream main Wine remains the fallback and is used for new containers.
