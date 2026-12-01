@@ -1,4 +1,4 @@
-name: Android debug build - Multi Wine Runtime
+name: Android debug build - Bionic ARM64EC
 
 on:
   push:
@@ -50,9 +50,7 @@ jobs:
           python3 scripts/validate-config.py
           python3 -m py_compile scripts/*.py
           python3 scripts/validate-bionic-runtime.py
-          python3 scripts/validate-runtime-matrix.py --self-test
-          test -f scripts/integrate-multi-runtime.py
-          test -f scripts/integrate-extreme-presets.py
+          test -f scripts/integrate-bionic-runtime.py
           test -f scripts/integrate-bionic-runtime.py
           test -f scripts/prepare-bionic-apk-assets.py
           ! test -f scripts/integrate-manual-wine11.py
@@ -70,7 +68,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: winlator-nativelike-multi-runtime-debug
+          name: winlator-bionic-arm64ec-debug
           path: upstream/winlator/app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
