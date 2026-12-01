@@ -123,26 +123,37 @@ replace_once(installer,
 """,
     "RootFSInstaller single-flight start")
 replace_once(installer,
+    """        Executors.newSingleThreadExecutor().execute(() -> {
+            clearRootDir(rootDir);""",
+    """        Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                clearRootDir(rootDir);""",
+    "RootFSInstaller guarded worker start")
+replace_once(installer,
     """            if (success) {
                 rootFS.createRFSVersionFile(LATEST_VERSION);
                 resetContainerRFSVersions(activity);
             }
             else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
 
-            dialog.closeOnUiThread();""",
-    """            try {
-                if (success) {
+            dialog.closeOnUiThread();
+        });""",
+    """                if (success) {
                     rootFS.createRFSVersionFile(LATEST_VERSION);
                     resetContainerRFSVersions(activity);
                 }
                 else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
+            } catch (Throwable error) {
+                android.util.Log.e("RootFSInstaller", "RootFS extraction failed", error);
+                AppUtils.showToast(activity, R.string.unable_to_install_system_files);
             } finally {
                 synchronized (RootFSInstaller.class) {
                     installInProgress = false;
                 }
                 dialog.closeOnUiThread();
-            }""",
-    "RootFSInstaller single-flight completion")
+            }
+        });""",
+    "RootFSInstaller worker cleanup and failure handling")
 PY
 
 python3 "$ROOT_DIR/scripts/validate-upstream-containers.py"
