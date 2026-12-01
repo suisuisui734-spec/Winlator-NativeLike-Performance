@@ -187,13 +187,26 @@ public final class BionicRuntimeInstaller {
                 FileUtils.delete(staging);
                 if (!extractSafe(TarCompressorUtils.Type.ZSTD, archive, staging))
                     throw new IOException("FEXCore extraction failed");
+                File profileFile = findNamedFile(staging, "profile.json");
+                if (profileFile == null) throw new IOException("FEXCore package is missing profile.json");
+                JSONObject profile = new JSONObject(FileUtils.readString(profileFile));
+                if (!"FEXCore".equalsIgnoreCase(profile.optString("type")))
+                    throw new IOException("Package profile type is not FEXCore");
+                String profileVersion = profile.optString("versionName", profile.optString("verName", profile.optString("version", "")));
+                java.util.regex.Matcher versionMatcher = java.util.regex.Pattern.compile("26[0-9]{2}(?:\\\\.[0-9]+)?").matcher(profileVersion);
+                if (!versionMatcher.find() || !versionMatcher.group().startsWith(safeVersion))
+                    throw new IOException("FEXCore package version does not match the selected 2611 component");
+                String installVersion = versionMatcher.group();
+                if (!installVersion.matches("[0-9]{4}(?:\\\\.[0-9]+)?"))
+                    throw new IOException("FEXCore profile has an invalid version string");
+
                 File wow64Dll = findNamedFile(staging, "libwow64fex.dll");
                 File arm64ecDll = findNamedFile(staging, "libarm64ecfex.dll");
                 if (wow64Dll == null || arm64ecDll == null || wow64Dll.length() == 0 || arm64ecDll.length() == 0)
                     throw new IOException("FEXCore package must contain both libwow64fex.dll and libarm64ecfex.dll");
 
-                File destination = new File(new File(getImageFsDir(context), "opt/fexcore"), safeVersion);
-                if (destination.exists()) throw new IOException("FEXCore " + safeVersion + " is already installed");
+                File destination = new File(new File(getImageFsDir(context), "opt/fexcore"), installVersion);
+                if (destination.exists()) throw new IOException("FEXCore " + installVersion + " is already installed");
                 if (!destination.getParentFile().isDirectory() && !destination.getParentFile().mkdirs())
                     throw new IOException("Unable to create FEXCore store");
                 if (!destination.mkdirs()) throw new IOException("Unable to create FEXCore version directory");
@@ -203,10 +216,11 @@ public final class BionicRuntimeInstaller {
                     throw new IOException("Unable to stage FEXCore DLLs");
                 }
                 JSONObject metadata = new JSONObject();
-                metadata.put("version", safeVersion);
+                metadata.put("version", installVersion);
+                metadata.put("profileVersion", profileVersion);
                 metadata.put("sha256", sha256(archive));
                 FileUtils.writeString(new File(destination, ".winlator-fexcore.json"), metadata.toString());
-                callback.onComplete(true, "FEXCore " + safeVersion + " imported");
+                callback.onComplete(true, "FEXCore " + installVersion + " imported");
             } catch (Exception e) {
                 Log.e("BionicRuntimeInstaller", "FEXCore import failed", e);
                 callback.onComplete(false, message(e));
