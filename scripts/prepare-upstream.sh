@@ -21,5 +21,34 @@ actual_app="$(git -C "$APP_DIR" rev-parse HEAD)"
 # Do not patch container creation or runtime selection. The official lifecycle
 # is retained intact: RootFS installation -> prefix pattern -> config save ->
 # xuser activation -> Wine/Box64 launch.
+# Apply one small MOD-style guard fix: when the + action is pressed before
+# RootFS has finished installing, restart the stock installer and show feedback.
+python3 - <<'PY'
+from pathlib import Path
+app = Path("upstream/winlator/app/app/src/main/java/com/winlator")
+fragment = app / "ContainersFragment.java"
+source = fragment.read_text(encoding="utf-8")
+old_import = "import android.widget.TextView;\\n"
+new_import = "import android.widget.TextView;\\nimport android.widget.Toast;\\n"
+if new_import not in source:
+    if source.count(old_import) != 1:
+        raise SystemExit("ContainersFragment Toast import anchor mismatch")
+    source = source.replace(old_import, new_import, 1)
+old_guard = "            if (!RootFS.find(getContext()).isValid()) return false;\\n"
+new_guard = """            if (!RootFS.find(getContext()).isValid()) {
+                MainActivity activity = (MainActivity)getActivity();
+                if (activity != null) {
+                    Toast.makeText(activity, "System files are not ready. Starting setup again.", Toast.LENGTH_LONG).show();
+                    RootFSInstaller.installIfNeeded(activity);
+                }
+                return true;
+            }
+"""
+if new_guard not in source:
+    if source.count(old_guard) != 1:
+        raise SystemExit("ContainersFragment + button RootFS gate anchor mismatch")
+    source = source.replace(old_guard, new_guard, 1)
+fragment.write_text(source, encoding="utf-8")
+PY
 python3 "$ROOT_DIR/scripts/validate-upstream-containers.py"
 echo "Pinned official Winlator prepared with the stock container lifecycle."
