@@ -35,15 +35,15 @@ def replace_once(path: Path, old: str, new: str, label: str) -> str:
 # and the cached list refresh, not container creation/prefix/launch internals.
 fragment = APP / "ContainersFragment.java"
 replace_once(fragment,
-    "import android.widget.PopupMenu;\\n",
-    "import android.widget.PopupMenu;\\nimport android.widget.Toast;\\n",
+    "import android.widget.PopupMenu;\n",
+    "import android.widget.PopupMenu;\nimport android.widget.Toast;\n",
     "ContainersFragment Toast import")
 replace_once(fragment,
-    "import com.winlator.xenvironment.RootFS;\\n",
-    "import com.winlator.xenvironment.RootFS;\\nimport com.winlator.xenvironment.RootFSInstaller;\\n",
+    "import com.winlator.xenvironment.RootFS;\n",
+    "import com.winlator.xenvironment.RootFS;\nimport com.winlator.xenvironment.RootFSInstaller;\n",
     "ContainersFragment stock RootFS installer import")
 replace_once(fragment,
-    "            if (!RootFS.find(getContext()).isValid()) return false;\\n",
+    "            if (!RootFS.find(getContext()).isValid()) return false;\n",
     """            if (!RootFS.find(getContext()).isValid()) {
                 MainActivity activity = (MainActivity)getActivity();
                 if (activity != null) {
@@ -80,8 +80,8 @@ replace_once(fragment,
 # instead of silently exiting the detail screen.
 detail = APP / "ContainerDetailFragment.java"
 replace_once(detail,
-    "import android.widget.TextView;\\n",
-    "import android.widget.TextView;\\nimport android.widget.Toast;\\n",
+    "import android.widget.TextView;\n",
+    "import android.widget.TextView;\nimport android.widget.Toast;\n",
     "ContainerDetailFragment Toast import")
 replace_once(detail,
     """                    manager.createContainerAsync(data, (container) -> {
@@ -110,11 +110,11 @@ replace_once(detail,
 # behavior remains the upstream extraction routine; no runtime payload changes.
 installer = APP / "xenvironment/RootFSInstaller.java"
 replace_once(installer,
-    '    public static final String FILENAME = "rootfs.tzst";\\n',
-    '    public static final String FILENAME = "rootfs.tzst";\\n    private static volatile boolean installInProgress = false;\\n',
+    '    public static final String FILENAME = "rootfs.tzst";\n',
+    '    public static final String FILENAME = "rootfs.tzst";\n    private static volatile boolean installInProgress = false;\n',
     "RootFSInstaller in-progress state")
 replace_once(installer,
-    "    public static void install(final MainActivity activity) {\\n",
+    "    public static void install(final MainActivity activity) {\n",
     """    public static void install(final MainActivity activity) {
         synchronized (RootFSInstaller.class) {
             if (installInProgress) return;
