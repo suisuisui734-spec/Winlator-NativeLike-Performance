@@ -31,7 +31,7 @@ The existing Winlator code supplies the important multi-runtime path:
 4. `ContainerManager` extracts the container pattern associated with that identifier.
 5. `XServerDisplayActivity` resolves the saved identifier and sets the matching runtime path before launching the container.
 
-The selected runtime is therefore associated with the container, not globally switched for every container. Existing containers keep their current runtime. Changing their runtime in-place is deliberately not exposed because their prefix and container pattern were generated for the runtime selected at creation.
+The selected runtime is therefore associated with the container, not globally switched for every container. Duplicating a container also preserves its selected runtime ID. Existing containers keep their current runtime. Changing their runtime in-place is deliberately not exposed because their prefix and container pattern were generated for the runtime selected at creation.
 
 ## Supported runtime scope
 
