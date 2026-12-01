@@ -608,23 +608,42 @@ detail = replace_once(detail,
     "Container detail reports create failure")
 detail_file.write_text(detail, encoding="utf-8")
 
-# Keep precompressed archives stored without another compression pass in the APK.
+# Keep precompressed archives out of the asset compression pass.
 gradle_file = APP / "app/build.gradle"
 gradle_text = gradle_file.read_text(encoding="utf-8")
-if "noCompress 'txz', 'wcp'" not in gradle_text:
+if "androidResources {" not in gradle_text:
     gradle_lines = gradle_text.splitlines(keepends=True)
     ndk_indices = [i for i, line in enumerate(gradle_lines)
                    if line.strip() == "ndkVersion '24.0.8215888'"]
     if len(ndk_indices) != 1:
         fail("Preserve precompressed Bionic assets: pinned NDK line was not found exactly once")
     gradle_lines[ndk_indices[0]:ndk_indices[0]] = [
-        "    aaptOptions {\n",
-        "        noCompress 'txz', 'wcp'\n",
+        "    androidResources {\n",
+        "        noCompress += ['txz', 'wcp', 'tzst']\n",
         "    }\n",
         "\n",
     ]
     gradle_text = "".join(gradle_lines)
+elif "noCompress += ['txz', 'wcp', 'tzst']" not in gradle_text:
+    gradle_text = gradle_text.replace(
+        "    androidResources {\n",
+        "    androidResources {\n        noCompress += ['txz', 'wcp', 'tzst']\n",
+        1)
 gradle_file.write_text(gradle_text, encoding="utf-8")
+
+# Limit Gradle heap and serialize workers while processing the large embedded payload.
+gradle_properties_file = APP / "gradle.properties"
+properties = gradle_properties_file.read_text(encoding="utf-8") if gradle_properties_file.is_file() else ""
+def set_gradle_property(source, key, value):
+    lines = [line for line in source.splitlines() if not line.startswith(key + "=")]
+    lines.append(key + "=" + value)
+    return "\n".join(lines) + "\n"
+
+properties = set_gradle_property(properties, "org.gradle.jvmargs",
+    "-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8")
+properties = set_gradle_property(properties, "org.gradle.workers.max", "1")
+properties = set_gradle_property(properties, "org.gradle.parallel", "false")
+gradle_properties_file.write_text(properties, encoding="utf-8")
 
 print("Integrated single-ImageFS Bionic runtime and Winlator MOD container flow.")
 print("Integrated embedded Bionic runtime setup, per-container ARM64EC/FEXCore selection and APK assets.")
