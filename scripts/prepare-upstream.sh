@@ -48,6 +48,8 @@ grep -q 'runtimeKey' "$APP_JAVA/core/WineInfo.java" \
   || fail "unique online runtime identifiers were not integrated"
 grep -q 'wineInfo.containerPatternFileName()' "$APP_JAVA/container/ContainerManager.java" \
   || fail "per-runtime container pattern selection was not integrated"
+grep -q 'dstContainer.setWineVersion(srcContainer.getWineVersion())' "$APP_JAVA/container/ContainerManager.java" \
+  || fail "duplicated containers do not preserve their selected Wine runtime"
 grep -q 'wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier()' "$APP_JAVA/ContainerDetailFragment.java" \
   || fail "container runtime selection was not integrated"
 [ ! -f "$APP_JAVA/core/Wine11RuntimeImporter.java" ] \
