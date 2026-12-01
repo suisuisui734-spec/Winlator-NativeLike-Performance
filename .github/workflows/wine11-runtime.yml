@@ -39,9 +39,9 @@ jobs:
           path: |
             runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst
             runtime-bundle/assets/runtime/wine11/manifest.json
-          key: wine11-runtime-\${{ runner.os }}-\${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
+          key: wine11-runtime-${{ runner.os }}-${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
           restore-keys: |
-            wine11-runtime-\${{ runner.os }}-
+            wine11-runtime-${{ runner.os }}-
 
       - name: Install Wine 11 build dependencies
         if: steps.wine-cache.outputs.cache-hit != 'true'
@@ -84,12 +84,12 @@ jobs:
           path: |
             runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst
             runtime-bundle/assets/runtime/wine11/manifest.json
-          key: wine11-runtime-\${{ runner.os }}-\${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
+          key: wine11-runtime-${{ runner.os }}-${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
 
       - name: Locate Android SDK
         shell: bash
         run: |
-          SDK_ROOT="\${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
