@@ -221,28 +221,31 @@ detail.write_text(source, encoding="utf-8")
 rootfs_installer = app / "xenvironment/RootFSInstaller.java"
 source = rootfs_installer.read_text(encoding="utf-8")
 if "private static volatile boolean installInProgress" not in source:
-    source = source.replace(
-        "    public static final String FILENAME = \\"rootfs.tzst\\";\\n",
-        "    public static final String FILENAME = \\"rootfs.tzst\\";\\n    private static volatile boolean installInProgress = false;\\n",
-        1)
-source = source.replace(
-    "    public static void install(final MainActivity activity) {\\n",
-    """    public static void install(final MainActivity activity) {
-        synchronized (RootFSInstaller.class) {
+    old_field = '    public static final String FILENAME = "rootfs.tzst";\n'
+    new_field = old_field + '    private static volatile boolean installInProgress = false;\n'
+    if source.count(old_field) != 1:
+        raise SystemExit("RootFSInstaller install-state field anchor mismatch")
+    source = source.replace(old_field, new_field, 1)
+
+old_start = "    public static void install(final MainActivity activity) {\n"
+new_start = old_start + """        synchronized (RootFSInstaller.class) {
             if (installInProgress) return;
             installInProgress = true;
         }
-""",
-    1)
-source = source.replace(
-    """            if (success) {
+"""
+if "if (installInProgress) return;" not in source:
+    if source.count(old_start) != 1:
+        raise SystemExit("RootFSInstaller install method anchor mismatch")
+    source = source.replace(old_start, new_start, 1)
+
+old_finish = """            if (success) {
                 rootFS.createRFSVersionFile(LATEST_VERSION);
                 resetContainerRFSVersions(activity);
             }
             else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
 
-            dialog.closeOnUiThread();""",
-    """            try {
+            dialog.closeOnUiThread();"""
+new_finish = """            try {
                 if (success) {
                     rootFS.createRFSVersionFile(LATEST_VERSION);
                     resetContainerRFSVersions(activity);
@@ -253,8 +256,12 @@ source = source.replace(
                     installInProgress = false;
                 }
                 dialog.closeOnUiThread();
-            }""",
-    1)
+            }"""
+if new_finish not in source:
+    if source.count(old_finish) != 1:
+        raise SystemExit("RootFSInstaller install completion anchor mismatch")
+    source = source.replace(old_finish, new_finish, 1)
+rootfs_installer.write_text(source, encoding="utf-8")
 rootfs_installer.write_text(source, encoding="utf-8")
 PY
 python3 "$ROOT_DIR/scripts/validate-upstream-containers.py"
