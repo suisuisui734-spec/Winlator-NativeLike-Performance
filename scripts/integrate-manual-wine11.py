@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+"""Integrate a manual Wine 11 import flow into the pinned Winlator app source."""
+from pathlib import Path
+import shutil
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "upstream" / "winlator" / "app"
+RUNTIME_SOURCE = ROOT / "runtime-bundle" / "src" / "com" / "winlator" / "core" / "Wine11RuntimeImporter.java"
+
+WINE_INSTALLER = APP / "app/src/main/java/com/winlator/core/WineInstaller.java"
+CONTAINER_DETAIL = APP / "app/src/main/java/com/winlator/ContainerDetailFragment.java"
+SETTINGS = APP / "app/src/main/java/com/winlator/SettingsFragment.java"
+SETTINGS_LAYOUT = APP / "app/src/main/res/layout/settings_fragment.xml"
+STRINGS = APP / "app/src/main/res/values/strings.xml"
+
+def fail(message: str) -> None:
+    raise SystemExit(f"ERROR: {message}")
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        fail(f"{label} anchor expected exactly once, found {count}; refusing an unsafe edit")
+    return source.replace(old, new, 1)
+
+for required in (RUNTIME_SOURCE, WINE_INSTALLER, CONTAINER_DETAIL, SETTINGS, SETTINGS_LAYOUT, STRINGS):
+    if not required.is_file():
+        fail(f"required integration input is missing: {required}")
+
+# Keep the project requirement: only the separately installed Wine 11.0 is
+# exposed in the runtime selector. The upstream built-in Wine remains untouched.
+wine_text = WINE_INSTALLER.read_text(encoding="utf-8")
+installed_method_old = """    public static ArrayList<WineInfo> getInstalledWineInfos(Context context) {
+        ArrayList<WineInfo> wineInfos = new ArrayList<>();
+        wineInfos.add(WineInfo.MAIN_WINE_INFO);
+        File installedWineDir = RootFS.find(context).getInstalledWineDir();
+
+        File[] files = installedWineDir.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                String name = file.getName();
+                if (name.startsWith("wine")) wineInfos.add(WineInfo.fromIdentifier(context, name));
+            }
+        }
+
+        return wineInfos;
+    }"""
+installed_method_new = """    public static ArrayList<WineInfo> getInstalledWineInfos(Context context) {
+        ArrayList<WineInfo> wineInfos = new ArrayList<>();
+        File installedWineDir = RootFS.find(context).getInstalledWineDir();
+        File[] files = installedWineDir.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                String name = file.getName();
+                if (!name.startsWith("wine")) continue;
+                WineInfo wineInfo = WineInfo.fromIdentifier(context, name);
+                if (wineInfo != null && "11.0".equals(wineInfo.fullVersion())) {
+                    wineInfos.add(wineInfo);
+                }
+            }
+        }
+        return wineInfos;
+    }"""
+wine_text = replace_once(wine_text, installed_method_old, installed_method_new, "WineInstaller.getInstalledWineInfos")
+WINE_INSTALLER.write_text(wine_text, encoding="utf-8")
+
+# Show the selector when a single runtime exists and preselect Wine 11 only for
+# new containers. Existing container selections remain unchanged.
+detail_text = CONTAINER_DETAIL.read_text(encoding="utf-8")
+detail_text = replace_once(
+    detail_text,
+    "if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);",
+    "if (!wineInfos.isEmpty()) loadWineVersionSpinner(view, sWineVersion, wineInfos);",
+    "Wine selector visibility",
+)
+spinner_old = """        sWineVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, wineInfos));
+        if (isEditMode()) AppUtils.setSpinnerSelectionFromValue(sWineVersion, WineInfo.fromIdentifier(context, container.getWineVersion()).toString());"""
+spinner_new = """        sWineVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, wineInfos));
+        if (isEditMode()) {
+            AppUtils.setSpinnerSelectionFromValue(sWineVersion, WineInfo.fromIdentifier(context, container.getWineVersion()).toString());
+        }
+        else {
+            for (int i = 0; i < wineInfos.size(); i++) {
+                WineInfo wineInfo = wineInfos.get(i);
+                if (wineInfo != WineInfo.MAIN_WINE_INFO && "11.0".equals(wineInfo.fullVersion())) {
+                    sWineVersion.setSelection(i);
+                    break;
+                }
+            }
+        }"""
+detail_text = replace_once(detail_text, spinner_old, spinner_new, "new-container Wine 11 default")
+CONTAINER_DETAIL.write_text(detail_text, encoding="utf-8")
+
+# Add a regular Settings entry to choose the external manual-import package.
+settings_text = SETTINGS.read_text(encoding="utf-8")
+settings_text = replace_once(
+    settings_text,
+    "import com.winlator.core.WineInstaller;\n",
+    "import com.winlator.core.WineInstaller;\nimport com.winlator.core.Wine11RuntimeImporter;\n",
+    "SettingsFragment importer import",
+)
+settings_text = replace_once(
+    settings_text,
+    "    private Callback<Uri> selectWineFileCallback;\n",
+    "    private static final int OPEN_WINE11_PACKAGE_REQUEST_CODE = 11;\n    private Callback<Uri> selectWineFileCallback;\n",
+    "SettingsFragment request code",
+)
+settings_text = replace_once(
+    settings_text,
+    "    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {\n        if (requestCode == MainActivity.OPEN_FILE_REQUEST_CODE",
+    """    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (requestCode == OPEN_WINE11_PACKAGE_REQUEST_CODE) {
+            if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
+                importWine11RuntimePackage(data.getData());
+            }
+            return;
+        }
+        if (requestCode == MainActivity.OPEN_FILE_REQUEST_CODE""",
+    "SettingsFragment manual import result",
+)
+settings_text = replace_once(
+    settings_text,
+    "        preferences = PreferenceManager.getDefaultSharedPreferences(context);\n\n        final Spinner sSoundFont",
+    """        preferences = PreferenceManager.getDefaultSharedPreferences(context);
+
+        updateWine11RuntimeStatus(view);
+        view.findViewById(R.id.BTImportWine11Runtime).setOnClickListener((v) -> selectWine11RuntimePackage());
+
+        final Spinner sSoundFont""",
+    "SettingsFragment runtime button initialization",
+)
+runtime_methods = """    private void updateWine11RuntimeStatus(View view) {
+        Context context = getContext();
+        if (context == null) return;
+
+        boolean installed = false;
+        for (WineInfo wineInfo : WineInstaller.getInstalledWineInfos(context)) {
+            if (wineInfo != WineInfo.MAIN_WINE_INFO && "11.0".equals(wineInfo.fullVersion())) {
+                installed = true;
+                break;
+            }
+        }
+        TextView status = view.findViewById(R.id.TWine11RuntimeStatus);
+        status.setText(installed ? R.string.wine11_runtime_installed : R.string.wine11_runtime_not_installed);
+        view.findViewById(R.id.BTImportWine11Runtime).setEnabled(!installed);
+    }
+
+    private void selectWine11RuntimePackage() {
+        Context context = getContext();
+        if (context == null || !RootFS.find(context).isValid()) {
+            AppUtils.showToast(context, R.string.unable_to_install_wine);
+            return;
+        }
+
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/octet-stream"});
+        getActivity().startActivityFromFragment(this, intent, OPEN_WINE11_PACKAGE_REQUEST_CODE);
+    }
+
+    private void importWine11RuntimePackage(Uri uri) {
+        final Context context = getContext();
+        if (context == null) return;
+
+        preloaderDialog.show(R.string.preparing_installation);
+        Wine11RuntimeImporter.importPackageAsync(context, uri, wineInfo -> {
+            preloaderDialog.closeOnUiThread();
+            if (wineInfo == null) {
+                AppUtils.showToast(context, R.string.wine11_runtime_import_failed);
+                return;
+            }
+
+            Activity activity = getActivity();
+            if (activity != null) {
+                activity.runOnUiThread(() -> showWineInstallDialog(wineInfo));
+            }
+        });
+    }
+
+"""
+settings_text = replace_once(
+    settings_text,
+    "    private void loadWineDebugChannels(final View view, final ArrayList<String> debugChannels) {",
+    runtime_methods + "    private void loadWineDebugChannels(final View view, final ArrayList<String> debugChannels) {",
+    "SettingsFragment manual import methods",
+)
+SETTINGS.write_text(settings_text, encoding="utf-8")
+
+layout_text = SETTINGS_LAYOUT.read_text(encoding="utf-8")
+layout_anchor = """                    <View style="@style/FieldSeparator" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_horizontal">"""
+runtime_layout = """                    <LinearLayout
+                        android:id="@+id/LLWine11Runtime"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <View style="@style/FieldSeparator" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/wine11_runtime"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/TWine11RuntimeStatus"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="@string/wine11_runtime_not_installed" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/wine11_runtime_import_help" />
+
+                        <Button
+                            style="@style/ButtonNeutral"
+                            android:id="@+id/BTImportWine11Runtime"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/import_wine11_runtime" />
+                    </LinearLayout>
+
+                    <View style="@style/FieldSeparator" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_horizontal">"""
+layout_text = replace_once(layout_text, layout_anchor, runtime_layout, "SettingsFragment Wine 11 layout")
+SETTINGS_LAYOUT.write_text(layout_text, encoding="utf-8")
+
+strings_text = STRINGS.read_text(encoding="utf-8")
+string_anchor = '    <string name="unable_to_install_wine">Unable to install Wine</string>\n'
+new_strings = """    <string name="unable_to_install_wine">Unable to install Wine</string>
+    <string name="wine11_runtime">Wine 11 Runtime</string>
+    <string name="wine11_runtime_not_installed">Wine 11.0 is not installed. Import the runtime package manually.</string>
+    <string name="wine11_runtime_installed">Wine 11.0 is installed and available for new containers.</string>
+    <string name="wine11_runtime_import_help">Select the separate Wine 11 import ZIP. The runtime is stored in app data and is not included in the APK.</string>
+    <string name="import_wine11_runtime">Install from package</string>
+    <string name="wine11_runtime_import_failed">Unable to import Wine 11. Check the package, checksum, and available storage.</string>
+"""
+strings_text = replace_once(strings_text, string_anchor, new_strings, "Wine 11 string resources")
+STRINGS.write_text(strings_text, encoding="utf-8")
+
+# Copy only the small importer source. The runtime archive and manifest must
+# remain external files and must never be put into app/src/main/assets.
+destination = APP / "app/src/main/java/com/winlator/core/Wine11RuntimeImporter.java"
+destination.parent.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(RUNTIME_SOURCE, destination)
+
+old_installer = APP / "app/src/main/java/com/winlator/core/BundledWineRuntimeInstaller.java"
+if old_installer.exists():
+    old_installer.unlink()
+
+old_assets = APP / "app/src/main/assets/runtime/wine11"
+if old_assets.exists():
+    shutil.rmtree(old_assets)
+
+print("Applied manual Wine 11 package import integration.")
+print("No Wine 11 archive or runtime manifest is copied into APK assets.")
+print("Wine prefix and container-pattern generation remain delegated to upstream WineInstaller.")
