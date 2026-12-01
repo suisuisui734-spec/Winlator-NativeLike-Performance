@@ -58,6 +58,45 @@ if wine_text.count(required_wine_anchor) != 1:
 if 'container-pattern-"+wineInfo.fullVersion()' not in wine_text:
     sys.exit("ERROR: upstream versioned Wine container-pattern lifecycle changed")
 
+# Expose only the bundled Wine 11.0 runtime in the Wine selector.
+# Do not offer MAIN_WINE_INFO (upstream Wine 10.10) or older Wine packages.
+installed_method_old = """    public static ArrayList<WineInfo> getInstalledWineInfos(Context context) {
+        ArrayList<WineInfo> wineInfos = new ArrayList<>();
+        wineInfos.add(WineInfo.MAIN_WINE_INFO);
+        File installedWineDir = RootFS.find(context).getInstalledWineDir();
+
+        File[] files = installedWineDir.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                String name = file.getName();
+                if (name.startsWith("wine")) wineInfos.add(WineInfo.fromIdentifier(context, name));
+            }
+        }
+
+        return wineInfos;
+    }"""
+installed_method_new = """    public static ArrayList<WineInfo> getInstalledWineInfos(Context context) {
+        ArrayList<WineInfo> wineInfos = new ArrayList<>();
+        File installedWineDir = RootFS.find(context).getInstalledWineDir();
+        File[] files = installedWineDir.listFiles();
+        if (files != null) {
+            for (File file : files) {
+                String name = file.getName();
+                if (!name.startsWith("wine")) continue;
+                WineInfo wineInfo = WineInfo.fromIdentifier(context, name);
+                if (wineInfo != null && "11.0".equals(wineInfo.fullVersion())) {
+                    wineInfos.add(wineInfo);
+                }
+            }
+        }
+        return wineInfos;
+    }"""
+if installed_method_new not in wine_text:
+    if wine_text.count(installed_method_old) != 1:
+        sys.exit("ERROR: WineInstaller.getInstalledWineInfos anchor changed; refusing unsafe edit")
+    wine_text = wine_text.replace(installed_method_old, installed_method_new, 1)
+    wine_installer.write_text(wine_text, encoding="utf-8")
+
 # New containers should select the bundled Wine 11.0 runtime automatically
 # once it is installed. Existing containers retain their saved Wine selection.
 detail_text = container_detail.read_text(encoding="utf-8")
