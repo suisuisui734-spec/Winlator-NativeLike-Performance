@@ -148,15 +148,46 @@ s = replace_once(s, """    public File getInstalledWineDir() {
 path.write_text(s, encoding="utf-8")
 
 # All containers belong to the one bundled Bionic/Proton root.
+# Add only the metadata the selected runtime needs; keep the MOD's single-container-tree model.
 path = JAVA / "container/Container.java"
 s = path.read_text(encoding="utf-8")
-s = replace_once(s, '    private String containerVariant = "glibc";\n',
-    '    private String containerVariant = "bionic";\n', "Container default ABI")
-s = replace_once(s, """    public void setContainerVariant(String value) {
-        containerVariant = "bionic".equalsIgnoreCase(value) ? "bionic" : "glibc";
-    }""", """    public void setContainerVariant(String value) {
-        containerVariant = "bionic";
-    }""", "Container ABI locked to Bionic")
+s = replace_once(s, '    private String wineVersion = WineInfo.MAIN_WINE_INFO.identifier();\n',
+    '    private String wineVersion = WineInfo.MAIN_WINE_INFO.identifier();\n'
+    '    private String containerVariant = "bionic";\n'
+    '    private String fexcoreVersion = "2611";\n'
+    '    private String fexcorePreset = "INTERMEDIATE";\n',
+    "Container Bionic runtime metadata fields")
+s = replace_once(s, """    public void setWineVersion(String wineVersion) {
+        this.wineVersion = wineVersion;
+    }""", """    public void setWineVersion(String wineVersion) {
+        this.wineVersion = wineVersion;
+    }
+
+    public String getContainerVariant() { return containerVariant; }
+    public boolean isBionic() { return true; }
+    public void setContainerVariant(String value) { containerVariant = "bionic"; }
+    public String getFexCoreVersion() { return fexcoreVersion; }
+    public void setFexCoreVersion(String value) {
+        if (value != null && value.matches("[0-9]{4}")) fexcoreVersion = value;
+    }
+    public String getFexCorePreset() { return fexcorePreset; }
+    public void setFexCorePreset(String value) {
+        if (value != null && value.matches("STABILITY|COMPATIBILITY|INTERMEDIATE|PERFORMANCE|EXTREME"))
+            fexcorePreset = value;
+    }""", "Container Bionic runtime accessors")
+s = replace_once(s, '            data.put("box64Preset", box64Preset);\n',
+    '            data.put("box64Preset", box64Preset);\n'
+    '            data.put("containerVariant", containerVariant);\n'
+    '            data.put("fexcoreVersion", fexcoreVersion);\n'
+    '            data.put("fexcorePreset", fexcorePreset);\n',
+    "Container saves Bionic runtime metadata")
+s = replace_once(s, '                case "box64Preset" :\n                    setBox64Preset(data.getString(key));\n                    break;',
+    '                case "box64Preset" :\n                    setBox64Preset(data.getString(key));\n                    break;\n'
+    '                case "containerVariant" :\n                    setContainerVariant(data.getString(key));\n                    break;\n'
+    '                case "fexcoreVersion" :\n                    setFexCoreVersion(data.getString(key));\n                    break;\n'
+    '                case "fexcorePreset" :\n                    setFexCorePreset(data.getString(key));\n'
+    '                    break;',
+    "Container loads Bionic runtime metadata")
 path.write_text(s, encoding="utf-8")
 
 # One homeDir and one xuser-N lifecycle, matching Winlator MODs.
