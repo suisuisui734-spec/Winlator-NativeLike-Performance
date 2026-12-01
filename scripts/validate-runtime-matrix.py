@@ -135,17 +135,10 @@ def self_test(matrix: dict, profiles: dict) -> list[str]:
         ("valid contract", matrix, profiles, False),
         ("reject Box64 in ARM64EC", _mutate(matrix, ("execution_modes", "arm64ec-fexcore", "box64_allowed"), True), profiles, True),
         ("reject Turnip on Mali", _mutate(matrix, ("graphics", "gpu_policy", "mali", "turnip"), "enabled"), profiles, True),
-        ("reject TSO-disabled Balanced", _mutate(profiles, ("presets", "fexcore-balanced", "settings", "FEX_TSOENABLED"), "0"), matrix, True),
-        ("reject nonexperimental Extreme", _mutate(profiles, ("presets", "fexcore-extreme", "default"), True), matrix, True),
+        ("reject TSO-disabled Balanced", matrix, _mutate(profiles, ("presets", "fexcore-balanced", "settings", "FEX_TSOENABLED"), "0"), True),
+        ("reject nonexperimental Extreme", matrix, _mutate(profiles, ("presets", "fexcore-extreme", "default"), True), True),
     ]
-    for label, first, second, should_fail in cases:
-        # Mutated arguments are identified by their object root.
-        if first is not matrix:
-            candidate_matrix, candidate_profiles = first, second
-        elif second is not profiles:
-            candidate_matrix, candidate_profiles = first, second
-        else:
-            candidate_matrix, candidate_profiles = matrix, profiles
+    for label, candidate_matrix, candidate_profiles, should_fail in cases:
         failed = bool(validate(candidate_matrix, candidate_profiles))
         if failed != should_fail:
             errors.append(f"self-test failed: {label}")
