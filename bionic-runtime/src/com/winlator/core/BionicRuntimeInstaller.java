@@ -193,11 +193,11 @@ public final class BionicRuntimeInstaller {
                 if (!"FEXCore".equalsIgnoreCase(profile.optString("type")))
                     throw new IOException("Package profile type is not FEXCore");
                 String profileVersion = profile.optString("versionName", profile.optString("verName", profile.optString("version", "")));
-                java.util.regex.Matcher versionMatcher = java.util.regex.Pattern.compile("26[0-9]{2}(?:\\\\.[0-9]+)?").matcher(profileVersion);
+                java.util.regex.Matcher versionMatcher = java.util.regex.Pattern.compile("26[0-9]{2}(?:\\.[0-9]+)?").matcher(profileVersion);
                 if (!versionMatcher.find() || !versionMatcher.group().startsWith(safeVersion))
                     throw new IOException("FEXCore package version does not match the selected 2611 component");
                 String installVersion = versionMatcher.group();
-                if (!installVersion.matches("[0-9]{4}(?:\\\\.[0-9]+)?"))
+                if (!installVersion.matches("[0-9]{4}(?:\\.[0-9]+)?"))
                     throw new IOException("FEXCore profile has an invalid version string");
 
                 File wow64Dll = findNamedFile(staging, "libwow64fex.dll");
