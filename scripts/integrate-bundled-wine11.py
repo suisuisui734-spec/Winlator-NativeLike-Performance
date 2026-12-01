@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Apply the NativeLike bundled Wine 11 integration to the pinned Winlator app."""
 from pathlib import Path
+import hashlib
+import json
 import shutil
 import sys
 
@@ -52,8 +54,17 @@ wine_text = wine_installer.read_text(encoding="utf-8")
 required_wine_anchor = "public static void generateWineprefix(WineInfo wineInfo, XEnvironment environment)"
 if wine_text.count(required_wine_anchor) != 1:
     sys.exit("ERROR: upstream WineInstaller API changed; review prefix-generation integration")
-if "container-pattern-"+ "wineInfo.fullVersion()" not in wine_text:
+if 'container-pattern-"+wineInfo.fullVersion()' not in wine_text:
     sys.exit("ERROR: upstream versioned Wine container-pattern lifecycle changed")
+
+manifest = json.loads(manifest_source.read_text(encoding="utf-8"))
+archive_source = manifest_source.parent / "wine11-runtime.tzst"
+if archive_source.is_file():
+    actual_hash = hashlib.sha256(archive_source.read_bytes()).hexdigest()
+    if manifest.get("bundle_state") != "ready" or actual_hash.lower() != str(manifest.get("sha256", "")).lower():
+        sys.exit("ERROR: Wine 11 payload exists but manifest state/SHA-256 does not validate")
+elif manifest.get("bundle_state") == "ready":
+    sys.exit("ERROR: manifest says Wine 11 is ready but runtime archive is missing")
 
 # Copy app-side installer source and its manifest into the app module's assets.
 java_destination = app / "app/src/main/java/com/winlator/core/BundledWineRuntimeInstaller.java"
@@ -64,7 +75,6 @@ assets_destination = app / "app/src/main/assets/runtime/wine11"
 assets_destination.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(manifest_source, assets_destination / "manifest.json")
 
-archive_source = manifest_source.parent / "wine11-runtime.tzst"
 archive_destination = assets_destination / "wine11-runtime.tzst"
 if archive_source.is_file():
     shutil.copyfile(archive_source, archive_destination)
