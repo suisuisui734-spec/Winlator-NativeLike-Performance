@@ -31,9 +31,9 @@ fragment = app / "ContainersFragment.java"
 source = fragment.read_text(encoding="utf-8")
 old_import = "import android.widget.PopupMenu;\n"
 new_import = "import android.widget.PopupMenu;\nimport android.widget.Toast;\n"
-rootfs_installer_import = 'import com.winlator.xenvironment.RootFSInstaller;\n'
+rootfs_installer_import = 'import com.winlator.xenvironment.RootFSInstaller;' + chr(10)
 if rootfs_installer_import not in source:
-    rootfs_import = 'import com.winlator.xenvironment.RootFS;\n'
+    rootfs_import = 'import com.winlator.xenvironment.RootFS;' + chr(10)
     if source.count(rootfs_import) != 1:
         raise SystemExit("ContainersFragment RootFS import anchor mismatch")
     source = source.replace(rootfs_import, rootfs_import + rootfs_installer_import, 1)
@@ -221,13 +221,13 @@ detail.write_text(source, encoding="utf-8")
 rootfs_installer = app / "xenvironment/RootFSInstaller.java"
 source = rootfs_installer.read_text(encoding="utf-8")
 if "private static volatile boolean installInProgress" not in source:
-    old_field = '    public static final String FILENAME = "rootfs.tzst";\n'
-    new_field = old_field + '    private static volatile boolean installInProgress = false;\n'
+    old_field = '    public static final String FILENAME = "rootfs.tzst";' + chr(10)
+    new_field = old_field + '    private static volatile boolean installInProgress = false;' + chr(10)
     if source.count(old_field) != 1:
         raise SystemExit("RootFSInstaller install-state field anchor mismatch")
     source = source.replace(old_field, new_field, 1)
 
-old_start = '    public static void install(final MainActivity activity) {\n'
+old_start = '    public static void install(final MainActivity activity) {' + chr(10)
 new_start = old_start + """        synchronized (RootFSInstaller.class) {
             if (installInProgress) return;
             installInProgress = true;
