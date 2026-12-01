@@ -14,15 +14,16 @@
     "i386"
   ],
   "compression": "zstd",
-  "archive": "runtime/wine11/wine11-runtime.tzst",
+  "archive": "wine11-runtime.tzst",
+  "archive_size_bytes": 0,
   "sha256": "REPLACE_WITH_64_HEX_DIGEST",
   "bundle_state": "payload-not-included",
-  "archive_layout": "Archive root contains bin/wine (Linux x86-64 ELF), lib/wine/x86_64-unix, lib/wine/x86_64-windows, and lib/wine/i386-windows. Extracted to Winlator's versioned /opt/installed-wine directory and launched by Box64.",
+  "archive_layout": "Archive root contains bin/wine (Linux x86-64 ELF), lib/wine/x86_64-unix, lib/wine/x86_64-windows, and lib/wine/i386-windows. It is imported manually and extracted to Winlator's versioned /opt/installed-wine directory.",
   "notes": [
     "This is an x86-64 Linux/glibc Wine host runtime packaged for arm64-v8a Android devices; Box64 executes the Wine host binaries.",
     "Wine 11 new WoW64 mode supplies x86_64 and i386 Windows guest support without a separate 32-bit Unix Wine host.",
     "ARM64EC is intentionally not built or selected.",
-    "Do not change bundle_state to ready until the build workflow created the archive, validated the ELF machine type, checked dependencies, and recorded the actual SHA-256.",
+    "This manifest and the .tzst archive are delivered in a separate ZIP import package, never in APK assets.",
     "The runtime is staged and version-detected by Winlator's WineInstaller. Prefix generation and container-pattern creation remain delegated to WineInstaller.generateWineprefix()."
   ]
 }
