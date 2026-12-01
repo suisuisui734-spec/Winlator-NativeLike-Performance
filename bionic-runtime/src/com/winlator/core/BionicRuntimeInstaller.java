@@ -74,13 +74,24 @@ public final class BionicRuntimeInstaller {
                 FileUtils.writeString(new File(metadata, ".variant"), "bionic");
                 FileUtils.writeString(new File(metadata, ".rfs_version"), "1");
                 new File(staging, "home").mkdirs();
+                new File(staging, "tmp").mkdirs();
+                new File(staging, "var/tmp").mkdirs();
+                FileUtils.chmod(new File(staging, "tmp"), 0771);
+                FileUtils.chmod(new File(staging, "var/tmp"), 0771);
 
                 File destination = getImageFsDir(context);
                 if (hasContainerDirectories(new File(destination, "home")))
                     throw new IOException("Bionic ImageFS already contains containers; migrate them before replacing it");
-                FileUtils.delete(destination);
-                if (!staging.renameTo(destination) && !copyDirectory(staging, destination))
-                    throw new IOException("Unable to install Bionic ImageFS");
+                File backup = new File(context.getFilesDir(), "bionic-imagefs-import-backup");
+                FileUtils.delete(backup);
+                if (destination.exists() && !destination.renameTo(backup))
+                    throw new IOException("Unable to safely back up the previous Bionic ImageFS");
+                boolean installed = staging.renameTo(destination) || copyDirectory(staging, destination);
+                if (!installed) {
+                    if (backup.exists()) backup.renameTo(destination);
+                    throw new IOException("Unable to install Bionic ImageFS; previous version restored");
+                }
+                FileUtils.delete(backup);
                 callback.onComplete(true, "Bionic ImageFS imported");
             } catch (Exception e) {
                 Log.e("BionicRuntimeInstaller", "ImageFS import failed", e);
