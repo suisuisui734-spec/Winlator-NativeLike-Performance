@@ -1,16 +1,20 @@
-# Manual ARM64EC/Bionic component installation
+# Automatic ARM64EC/Bionic runtime setup
 
-The Bionic/ARM64EC path is implemented as a source integration on the migration branch, but remains experimental until CI builds it and the device launch tests below are completed. Large components are imported into app-private storage and are **not bundled into the APK**.
+The Bionic/ARM64EC path remains experimental until CI builds it and physical-device launch tests are completed. Large components are stored in app-private storage and are **not bundled into the APK**.
 
-## Import order
+## First-run setup (primary path)
 
-Open Winlator **Settings** and use the three Bionic import buttons:
+Open Winlator **Settings** and tap **Download & install Bionic runtime**. The setup manager downloads and installs the required components in dependency order:
 
-1. **Bionic ImageFS** — select a Bionic root filesystem TAR compressed with XZ (`.txz`) or Zstandard (`.tzst`). The archive must have `usr/bin` and `usr/lib` at its root.
-2. **Proton ARM64EC** — select a Proton WCP (Zstandard-compressed TAR). The installer validates the package profile, ARM64EC marker, native AArch64 Wine loader, Unix libraries, Windows DLL directory and prefix pack before it installs.
-3. **FEXCore 2611** — select a FEXCore WCP (Zstandard-compressed TAR) whose `profile.json` declares `type: FEXCore` and a `versionName` containing 2611 (2611.1 is accepted). The installer requires both `libwow64fex.dll` and `libarm64ecfex.dll`, then stages only those DLLs. The installed folder uses the package's actual profile version.
+1. **Bionic ImageFS** — downloaded over HTTPS, then checked for the required `usr/bin`, `usr/lib`, and expected Bionic libraries before installation. The ImageFS publisher does not currently provide a digest that this project can independently pin, so its trust check is structural rather than a claimed SHA-256 verification.
+2. **Proton ARM64EC 11.0-14.1** — downloaded from the pinned community release. The installer checks the published file size and SHA-256, then validates the WCP profile, ARM64EC marker, native AArch64 Wine loader, Unix libraries, Windows DLL directory and prefix pack.
+3. **FEXCore 2611** — downloaded from the pinned WCP release. The setup manager checks the published size and SHA-256; the importer then validates the profile/version and requires both `libwow64fex.dll` and `libarm64ecfex.dll`.
 
-Importing a package does not replace the APK or overwrite existing containers. ImageFS replacement is blocked if its home folder contains containers and uses a backup/rollback path. Runtime versions are stored in versioned folders.
+The setup is repeatable: already-installed components are skipped. A failed download is not promoted from its temporary `.part` file. Manual import buttons remain available as an **advanced fallback** for users with their own compatible packages. The first-run path must complete before a Bionic container can be created.
+
+The setup uses the published candidate sources listed below. Proton is a community derivative, not Valve's official Proton package. ImageFS and runtime payloads remain separate from the APK, so APK size does not include these large files.
+
+Importing or updating components does not intentionally migrate existing glibc containers. ImageFS replacement is blocked if its home folder contains containers and uses a backup/rollback path. Runtime versions are stored in versioned folders.
 
 ## Create a Bionic container
 
@@ -22,9 +26,9 @@ Importing a package does not replace the APK or overwrite existing containers. I
 
 ## Candidate package sources
 
-- Proton candidate: [DroidDeck-Proton 11.0-14.1 ARM64EC](https://github.com/The412Banner/winlator-contents/releases/tag/bionic-layers-20261129-v19). This is a community Proton derivative, not Valve's official Proton. Asset SHA-256: `c968d9c66c2923ad9761f6bfb754e02e1dfe188222777f807a7425607b2f2ea5`. The app records the imported file hash but does not independently compare it to this pinned candidate; check the digest before manual import.
-- FEXCore: [The412Banner Nightlies FEXCore releases](https://github.com/The412Banner/Nightlies/releases) or [FEXCore WCP releases](https://github.com/merkezekre2026/fexcore-wcp/releases). Current candidate family is 2611/2611.1. Verify the profile version and architecture before import.
-- Bionic ImageFS: obtain a Bionic ImageFS package from a Bionic Winlator distribution that is compatible with the pinned Winlator app. Do not use a glibc imagefs archive.
+- Proton candidate: [DroidDeck-Proton 11.0-14.1 ARM64EC](https://github.com/The412Banner/winlator-contents/releases/tag/bionic-layers-20261129-v19). This is a community Proton derivative, not Valve's official Proton. The setup manager pins its published asset size and SHA-256.
+- FEXCore: [FEXCore 2611 WCP release](https://github.com/merkezekre2026/fexcore-wcp/releases/tag/fex-nightly-2611-ae495b971). The setup manager pins the asset size and SHA-256 for the selected build.
+- Bionic ImageFS: [GameNative ImageFS endpoint](https://downloads.gamenative.app/imagefs_bionic.txz), with a secondary HTTPS mirror. Its publisher does not currently expose a digest used by this project, so the installer performs archive/layout checks. Do not substitute a glibc imagefs archive.
 
 ## Current graphics limits
 
@@ -32,7 +36,7 @@ DXVK ARM64EC and VKD3D-Proton ARM64EC are candidate components, not enabled opti
 
 ## Acceptance tests still required
 
-1. Import ImageFS, Proton and FEXCore; verify imported manifest/version and checksum records.
+1. Run the automatic first-time setup; verify downloaded file sizes, the Proton/FEXCore SHA-256 records, and the ImageFS structure validation.
 2. Create a Bionic container; verify the prefix, WinHandler/WFM files and FEXCore DLLs.
 3. Launch the Wine desktop and a basic Windows x64 application.
 4. Verify audio, gamepad/input, keyboard, clipboard and window resize.
