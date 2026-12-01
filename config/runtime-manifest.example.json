@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "runtime": {
+    "name": "Wine",
+    "version": "11.x",
+    "bundled": true,
+    "archive": "assets/runtime/wine-runtime.tar.zst",
+    "sha256": "REPLACE_WITH_VERIFIED_SHA256",
+    "architecture": "arm64",
+    "license_file": "assets/runtime/LICENSES"
+  },
+  "install": {
+    "verify_hash_before_extract": true,
+    "extract_to_app_private_storage": true,
+    "atomic_install": true,
+    "keep_previous_runtime_for_rollback": true
+  }
+}
