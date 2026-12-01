@@ -1,3 +1,4 @@
 [submodule "upstream/winlator"]
 	path = upstream/winlator
-	url = https://github.com/brunodev85/winlator.git
+	url = https://github.com/ArthurJALdev/WinJalBionic_Cmod.git
+	branch = 4.1
