@@ -40,10 +40,11 @@
         "fexcore_extreme_available": true,
         "default_preset": "balanced",
         "presets": [
-          "compatibility",
-          "balanced",
-          "performance",
-          "extreme"
+          "STABILITY",
+          "COMPATIBILITY",
+          "INTERMEDIATE",
+          "PERFORMANCE",
+          "EXTREME"
         ]
       },
       "box64_allowed": false,
@@ -72,12 +73,13 @@
       },
       "translator": {
         "name": "Box64",
-        "default_preset": "balanced",
+        "default_preset": "INTERMEDIATE",
         "presets": [
-          "compatibility",
-          "balanced",
-          "performance",
-          "extreme"
+          "STABILITY",
+          "CONSERVATIVE",
+          "INTERMEDIATE",
+          "PERFORMANCE",
+          "EXTREME"
         ]
       },
       "fexcore_allowed": false,
