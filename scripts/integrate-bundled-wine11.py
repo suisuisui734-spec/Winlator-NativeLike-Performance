@@ -100,6 +100,14 @@ if installed_method_new not in wine_text:
 # New containers should select the bundled Wine 11.0 runtime automatically
 # once it is installed. Existing containers retain their saved Wine selection.
 detail_text = container_detail.read_text(encoding="utf-8")
+# A single available Wine runtime must still be shown; upstream only displayed
+# the selector when more than one runtime existed.
+visibility_old = "if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);"
+visibility_new = "if (!wineInfos.isEmpty()) loadWineVersionSpinner(view, sWineVersion, wineInfos);"
+if visibility_new not in detail_text:
+    if detail_text.count(visibility_old) != 1:
+        sys.exit("ERROR: ContainerDetailFragment Wine selector visibility anchor changed")
+    detail_text = detail_text.replace(visibility_old, visibility_new, 1)
 spinner_old = """        sWineVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, wineInfos));
         if (isEditMode()) AppUtils.setSpinnerSelectionFromValue(sWineVersion, WineInfo.fromIdentifier(context, container.getWineVersion()).toString());"""
 spinner_new = """        sWineVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, wineInfos));
