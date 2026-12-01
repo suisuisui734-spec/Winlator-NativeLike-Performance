@@ -7,7 +7,7 @@ WINE_TAG="wine-11.0"
 WINE_COMMIT="db11d0fe6a169c457e23d007e20404643d067aa8"
 WINE_REPOSITORY="https://github.com/wine-mirror/wine.git"
 
-WORK_DIR="\${WINE11_WORK_DIR:-\${RUNNER_TEMP:-\${TMPDIR:-/tmp}}/winlator-wine11-build}"
+WORK_DIR="${WINE11_WORK_DIR:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/winlator-wine11-build}"
 SOURCE_DIR="$WORK_DIR/source"
 BUILD_DIR="$WORK_DIR/build"
 STAGE_DIR="$WORK_DIR/stage"
@@ -15,7 +15,7 @@ WINE_ROOT="$STAGE_DIR/opt/wine"
 BUNDLE_DIR="$ROOT_DIR/runtime-bundle/assets/runtime/wine11"
 ARCHIVE="$BUNDLE_DIR/wine11-runtime.tzst"
 MANIFEST="$BUNDLE_DIR/manifest.json"
-JOBS="\${WINE11_JOBS:-2}"
+JOBS="${WINE11_JOBS:-2}"
 
 fail() {
   echo "ERROR: $*" >&2
@@ -44,8 +44,8 @@ cd "$BUILD_DIR"
 # Winlator runs Linux x86-64 Wine through Box64 on ARM64 Android.
 # Build x86-64 Unix host components and x86-64/i386 Windows PE components.
 # ARM64EC is intentionally not part of this configuration.
-export CFLAGS="\${WINE11_CFLAGS:--O2 -g0}"
-export CXXFLAGS="\${WINE11_CXXFLAGS:--O2 -g0}"
+export CFLAGS="${WINE11_CFLAGS:--O2 -g0}"
+export CXXFLAGS="${WINE11_CXXFLAGS:--O2 -g0}"
 "$SOURCE_DIR/configure" \
   --prefix=/opt/wine \
   --enable-archs=x86_64,i386 \
