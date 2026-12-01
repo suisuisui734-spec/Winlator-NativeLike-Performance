@@ -226,8 +226,20 @@ public final class BionicRuntimeInstaller {
                     result.add(data.optString("id", file.getName()));
             } catch (Exception ignored) {}
         }
-        Collections.sort(result);
+        result.sort((left, right) -> compareVersionIds(right, left));
         return result;
+    }
+
+    private static int compareVersionIds(String left, String right) {
+        String[] a = left.split("[^0-9]+");
+        String[] b = right.split("[^0-9]+");
+        int length = Math.max(a.length, b.length);
+        for (int i = 0; i < length; i++) {
+            long av = i < a.length && !a[i].isEmpty() ? Long.parseLong(a[i]) : 0;
+            long bv = i < b.length && !b[i].isEmpty() ? Long.parseLong(b[i]) : 0;
+            if (av != bv) return Long.compare(av, bv);
+        }
+        return left.compareToIgnoreCase(right);
     }
 
     public static ArrayList<String> getInstalledFexCoreVersions(Context context) {
