@@ -54,7 +54,7 @@ PACKAGES = [
         ],
         "expected_size": 1105496,
         "expected_sha256": "fecfa1e86341185a91d6830371fcbc9f512a40b0fff7f3d8ed1ff0d4d55485e1",
-        "magic": bytes.fromhex("28b52ffd"),
+        "magic": bytes.fromhex("fd377a585a00"),
         "max_size": 1105496,
     },
 ]
