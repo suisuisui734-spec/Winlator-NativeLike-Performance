@@ -209,30 +209,67 @@ public final class OnlineWineRuntimeManager {
             String apiUrl = "https://api.github.com/repos/" + owner + "/" + repository
                     + "/releases/tags/" + encodedTag;
 
+            final String expectedTag = tag.toString();
             HttpUtils.download(apiUrl, body -> {
-                String digest = null;
-                try {
-                    JSONObject release = new JSONObject(body);
-                    JSONArray assets = release.optJSONArray("assets");
-                    if (assets != null) {
-                        for (int i = 0; i < assets.length(); i++) {
-                            JSONObject asset = assets.optJSONObject(i);
-                            if (asset == null) continue;
-                            if (item.fileName.equals(asset.optString("name", ""))) {
-                                String value = asset.optString("digest", "");
-                                if (value.startsWith("sha256:")) digest = value.substring("sha256:".length()).toLowerCase(Locale.ROOT);
-                                break;
-                            }
-                        }
-                    }
+                String digest = findAssetSha256(body, item.fileName);
+                if (digest != null) {
+                    callback.call(digest);
+                    return;
                 }
-                catch (Exception ignored) {}
-                callback.call(digest != null && digest.matches("[0-9a-f]{64}") ? digest : null);
+
+                // GitHub's release-by-tag route can be awkward for tags that
+                // contain '/'. Fall back to the release list and match the
+                // exact tag and asset name rather than accepting an unverified
+                // download.
+                String releasesUrl = "https://api.github.com/repos/" + owner + "/" + repository
+                        + "/releases?per_page=100";
+                HttpUtils.download(releasesUrl, releasesBody -> {
+                    String fallbackDigest = findAssetSha256ForTag(releasesBody, expectedTag, item.fileName);
+                    callback.call(fallbackDigest);
+                });
             });
         }
         catch (Exception e) {
             callback.call(null);
         }
+    }
+
+    private static String findAssetSha256(String body, String assetName) {
+        try {
+            JSONObject release = new JSONObject(body);
+            return findDigestInAssets(release.optJSONArray("assets"), assetName);
+        }
+        catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private static String findAssetSha256ForTag(String body, String tagName, String assetName) {
+        try {
+            JSONArray releases = new JSONArray(body);
+            for (int i = 0; i < releases.length(); i++) {
+                JSONObject release = releases.optJSONObject(i);
+                if (release == null || !tagName.equals(release.optString("tag_name", ""))) continue;
+                return findDigestInAssets(release.optJSONArray("assets"), assetName);
+            }
+        }
+        catch (Exception ignored) {}
+        return null;
+    }
+
+    private static String findDigestInAssets(JSONArray assets, String assetName) {
+        if (assets == null) return null;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset == null || !assetName.equals(asset.optString("name", ""))) continue;
+            String value = asset.optString("digest", "").toLowerCase(Locale.ROOT);
+            if (value.startsWith("sha256:")) {
+                String digest = value.substring("sha256:".length());
+                return digest.matches("[0-9a-f]{64}") ? digest : null;
+            }
+            return null;
+        }
+        return null;
     }
 
     private static void downloadAndProbe(Activity activity, RuntimePackage item, String expectedSha256,
