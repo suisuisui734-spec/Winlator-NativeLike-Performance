@@ -75,7 +75,9 @@ jobs:
         working-directory: upstream/winlator/app
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          ./gradlew --no-daemon --stacktrace --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
+            assembleDebug
 
       - name: Upload Wine 11 runtime bundle and manifest
         uses: actions/upload-artifact@v4
