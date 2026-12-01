@@ -31,6 +31,12 @@ fragment = app / "ContainersFragment.java"
 source = fragment.read_text(encoding="utf-8")
 old_import = "import android.widget.PopupMenu;\n"
 new_import = "import android.widget.PopupMenu;\nimport android.widget.Toast;\n"
+rootfs_installer_import = "import com.winlator.xenvironment.RootFSInstaller;\\n"
+if rootfs_installer_import not in source:
+    rootfs_import = "import com.winlator.xenvironment.RootFS;\\n"
+    if source.count(rootfs_import) != 1:
+        raise SystemExit("ContainersFragment RootFS import anchor mismatch")
+    source = source.replace(rootfs_import, rootfs_import + rootfs_installer_import, 1)
 if new_import not in source:
     if source.count(old_import) != 1:
         raise SystemExit("ContainersFragment Toast import anchor mismatch")
@@ -105,6 +111,151 @@ if "import android.widget.Toast;\n" not in source:
         raise SystemExit("ContainerDetailFragment Toast import anchor mismatch")
     source = source.replace(old_import, old_import + "import android.widget.Toast;\n", 1)
 detail.write_text(source, encoding="utf-8")
+
+# Add actionable failure reasons to the official container creation path.
+manager = app / "container/ContainerManager.java"
+source = manager.read_text(encoding="utf-8")
+if "private volatile String lastCreateError" not in source:
+    source = source.replace(
+        "    private final Context context;\\n",
+        "    private final Context context;\\n    private volatile String lastCreateError = \\\"\\\";\\n",
+        1)
+if "public String getLastCreateError()" not in source:
+    getter = """    public ArrayList<Container> getContainers() {
+        return containers;
+    }
+"""
+    if source.count(getter) != 1:
+        raise SystemExit("ContainerManager getContainers anchor mismatch")
+    source = source.replace(getter, getter + """
+    public String getLastCreateError() { return lastCreateError; }
+""", 1)
+
+source = source.replace(
+    """    private Container createContainer(JSONObject data) {
+        try {
+            int id = maxContainerId + 1;""",
+    """    private Container createContainer(JSONObject data) {
+        lastCreateError = "";
+        try {
+            if (!RootFS.find(context).isValid()) {
+                lastCreateError = "RootFS is not installed or is incomplete.";
+                return null;
+            }
+            int id = maxContainerId + 1;""",
+    1)
+source = source.replace(
+    "            if (!containerDir.mkdirs()) return null;\\n",
+    """            if (!containerDir.mkdirs()) {
+                lastCreateError = "Unable to create the xuser-" + id + " directory. Check free storage.";
+                return null;
+            }
+""",
+    1)
+source = source.replace(
+    """            if (!extractContainerPatternFile(container.getWineVersion(), containerDir)) {
+                FileUtils.delete(containerDir);
+                return null;
+            }
+
+            container.saveData();
+            maxContainerId++;""",
+    """            if (!extractContainerPatternFile(container.getWineVersion(), containerDir)) {
+                lastCreateError = "The selected Wine container pattern could not be extracted. Repair or reinstall the selected Wine runtime.";
+                FileUtils.delete(containerDir);
+                return null;
+            }
+
+            container.saveData();
+            if (!container.getConfigFile().isFile() || container.getConfigFile().length() == 0L) {
+                lastCreateError = "The container configuration file could not be saved.";
+                FileUtils.delete(containerDir);
+                return null;
+            }
+            maxContainerId++;""",
+    1)
+source = source.replace(
+    "        catch (JSONException e) {}\\n        return null;\\n    }",
+    """        catch (JSONException e) {
+            lastCreateError = "Invalid container settings: " + e.getMessage();
+            android.util.Log.e("ContainerManager", "Container creation failed", e);
+        }
+        return null;
+    }""",
+    1)
+if "The selected Wine container pattern could not be extracted." not in source:
+    raise SystemExit("ContainerManager creation diagnostics were not applied")
+manager.write_text(source, encoding="utf-8")
+
+# Display the actual failure instead of closing the editor after a null result.
+detail = app / "ContainerDetailFragment.java"
+source = detail.read_text(encoding="utf-8")
+old_callback = """                    manager.createContainerAsync(data, (container) -> {
+                        if (container != null) {
+                            this.container = container;
+                            saveWineRegistryKeys(view);
+                        }
+                        preloaderDialog.close();
+                        getActivity().onBackPressed();
+                    });"""
+new_callback = """                    manager.createContainerAsync(data, (container) -> {
+                        preloaderDialog.close();
+                        if (container == null) {
+                            String reason = manager.getLastCreateError();
+                            if (reason == null || reason.trim().isEmpty())
+                                reason = "Container creation failed for an unknown reason.";
+                            Toast.makeText(context, reason, Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        this.container = container;
+                        saveWineRegistryKeys(view);
+                        getActivity().onBackPressed();
+                    });"""
+if new_callback not in source:
+    if source.count(old_callback) != 1:
+        raise SystemExit("ContainerDetailFragment create callback anchor mismatch")
+    source = source.replace(old_callback, new_callback, 1)
+detail.write_text(source, encoding="utf-8")
+
+# Deduplicate concurrent first-run RootFS installs.
+rootfs_installer = app / "xenvironment/RootFSInstaller.java"
+source = rootfs_installer.read_text(encoding="utf-8")
+if "private static volatile boolean installInProgress" not in source:
+    source = source.replace(
+        "    public static final String FILENAME = \\"rootfs.tzst\\";\\n",
+        "    public static final String FILENAME = \\"rootfs.tzst\\";\\n    private static volatile boolean installInProgress = false;\\n",
+        1)
+source = source.replace(
+    "    public static void install(final MainActivity activity) {\\n",
+    """    public static void install(final MainActivity activity) {
+        synchronized (RootFSInstaller.class) {
+            if (installInProgress) return;
+            installInProgress = true;
+        }
+""",
+    1)
+source = source.replace(
+    """            if (success) {
+                rootFS.createRFSVersionFile(LATEST_VERSION);
+                resetContainerRFSVersions(activity);
+            }
+            else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
+
+            dialog.closeOnUiThread();""",
+    """            try {
+                if (success) {
+                    rootFS.createRFSVersionFile(LATEST_VERSION);
+                    resetContainerRFSVersions(activity);
+                }
+                else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
+            } finally {
+                synchronized (RootFSInstaller.class) {
+                    installInProgress = false;
+                }
+                dialog.closeOnUiThread();
+            }""",
+    1)
+rootfs_installer.write_text(source, encoding="utf-8")
 PY
 python3 "$ROOT_DIR/scripts/validate-upstream-containers.py"
 echo "Pinned official Winlator prepared with the stock container lifecycle."
