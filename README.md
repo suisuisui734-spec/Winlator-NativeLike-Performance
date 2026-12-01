@@ -1,45 +1,36 @@
 # Winlator NativeLike Performance
 
-Android-only customization based on the pinned official Winlator source.
+Android-only build based on the pinned official Winlator source.
 
-## Priority: reliable container creation and launch
+## Scope (simplified)
 
-The experimental Bionic/ARM64EC/FEXCore route, dual-root switching, embedded runtime payload, online multi-runtime manager, and custom container creation/launch patches have been removed from the **build path**. They made the core container lifecycle too fragile and were not validated on a physical device.
+Removed from the build and branch working files: experimental Bionic/ARM64EC/FEXCore, multi-runtime selection/import, dual-root switching, oversized embedded runtime payloads, and experimental launcher changes.
 
-This branch now preserves the **official Winlator container lifecycle** without patches to container creation or launch:
+The project now keeps the **official Winlator container create and launch implementation**. Only three small reliability changes are applied:
 
-1. First-launch setup installs the official RootFS and waits for its version marker.
-2. The `+` button opens container configuration only after RootFS is valid; otherwise setup feedback should be shown.
-3. `ContainerManager` allocates an ID and creates `xuser-N`.
-4. The official container pattern initializes the Wine prefix.
-5. Container configuration and registry settings are saved.
-6. Launch activates the selected prefix and starts the official Wine/Box64 environment.
+- The `+` action gives clear feedback and retries the official RootFS installer if system files are invalid.
+- RootFS installation is single-flight and exception-safe, preventing duplicate setup requests from leaving the install state stuck.
+- Returning from the container editor refreshes the list; empty-state visibility updates correctly.
+- If the stock container creation callback returns null, the editor reports failure rather than silently closing.
 
-## Previous build failure
+## Normal lifecycle
 
-The embedded Bionic/Proton/FEXCore payload was approximately **290 MiB** before APK packaging. Gradle failed at `compressDebugAssets` with `Java heap space`. Other recent CI runs also failed during patch integration/validation. The simplified build no longer stages these assets.
+1. First launch installs the RootFS.
+2. The RootFS validity/version marker is checked before container creation.
+3. Stock `ContainerManager` allocates `xuser-N`, extracts the matching Wine prefix pattern and saves config.
+4. Stock launch activates the selected prefix and starts Wine/Box64.
 
-## Simplified build
+## Build validation
 
-Only the pinned official Winlator source is built. No experimental runtime payloads are staged, and no container lifecycle patch is applied.
+CI checks the pinned upstream/app submodule revisions, patch anchors, source lifecycle assertions and builds a debug APK. Passing CI does **not** substitute for testing on the device.
 
-```bash
-python3 scripts/validate-config.py
-python3 -m py_compile scripts/*.py
-bash scripts/prepare-upstream.sh
-cd upstream/winlator/app
-./gradlew --no-daemon assembleDebug
-```
+## Device checklist
 
-CI validates the upstream container lifecycle sources and compiles a debug APK. Passing CI is not proof of device runtime; acceptance requires physical-device checks.
+- [ ] Fresh install finishes RootFS setup and shows a success/version marker.
+- [ ] `+` opens the container editor.
+- [ ] Save creates an `xuser-N` folder and config.
+- [ ] Container appears after returning or reopening the list.
+- [ ] Run starts the selected container.
+- [ ] Existing container data remains intact.
 
-## Device acceptance checklist
-
-- [ ] Fresh install: RootFS first-run installation completes and its marker exists.
-- [ ] `+` opens container editor (or clearly reports setup failure).
-- [ ] Save creates `xuser-N` and its configuration.
-- [ ] Container appears after returning/reopening the list.
-- [ ] Run activates the selected prefix and starts Wine.
-- [ ] Existing containers are not erased by app updates.
-
-The official Winlator source and licenses are retained. Performance tuning is postponed until create/run works reliably.
+No performance tuning or extra runtime features will be added until create/run works reliably.
