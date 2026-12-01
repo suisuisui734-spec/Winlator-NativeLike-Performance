@@ -1,18 +1,18 @@
-# Automatic ARM64EC/Bionic runtime setup
+# Embedded ARM64EC/Bionic runtime setup
 
-The Bionic/ARM64EC path remains experimental until CI builds it and physical-device launch tests are completed. Large components are stored in app-private storage and are **not bundled into the APK**.
+The Bionic/ARM64EC path remains experimental until CI builds it and physical-device launch tests are completed. The Bionic ImageFS, Proton ARM64EC and FEXCore archives are **embedded in the APK**. On first use they are copied into app-private cache, verified and installed into the app's private runtime directories.
 
 ## First-run setup (primary path)
 
-Open Winlator **Settings** and tap **Download & install Bionic runtime**. The setup manager downloads and installs the required components in dependency order:
+When creating a container, select **Bionic + Proton ARM64EC / FEXCore**. If the components have not yet been installed, Winlator automatically extracts them from the APK before allowing the container to be created. No internet connection is required. You can also open **Settings → Install embedded Bionic runtime (offline)** to prepare or repair the runtime ahead of time. The local installer processes the three embedded components in dependency order:
 
-1. **Bionic ImageFS** — downloaded over HTTPS, then checked for the required `usr/bin`, `usr/lib`, and expected Bionic libraries before installation. The ImageFS publisher does not currently provide a digest that this project can independently pin, so its trust check is structural rather than a claimed SHA-256 verification.
-2. **Proton ARM64EC 11.0-14.1** — downloaded from the pinned community release. The installer checks the published file size and SHA-256, then validates the WCP profile, ARM64EC marker, native AArch64 Wine loader, Unix libraries, Windows DLL directory and prefix pack.
-3. **FEXCore 2611** — downloaded from the pinned WCP release. The setup manager checks the published size and SHA-256; the importer then validates the profile/version and requires both `libwow64fex.dll` and `libarm64ecfex.dll`.
+1. **Bionic ImageFS** — copied from the APK asset and checked for the required `usr/bin`, `usr/lib`, and expected Bionic libraries. Its SHA-256 is recorded in the manifest created during the APK build; the upstream source does not currently publish an independently verifiable digest.
+2. **Proton ARM64EC 11.0-14.1** — embedded from the pinned community release. The APK build verifies the published file size and SHA-256; the local installer rechecks the embedded manifest and validates the WCP profile, ARM64EC marker, native AArch64 Wine loader, Unix libraries, Windows DLL directory and prefix pack.
+3. **FEXCore 2611** — embedded from the pinned WCP release. The APK build verifies the published size and SHA-256; the local installer rechecks the embedded manifest and requires both `libwow64fex.dll` and `libarm64ecfex.dll`.
 
-The setup is repeatable: already-installed components are skipped. Interrupted downloads keep a temporary `.part` file and resume with HTTP Range when the source supports it; the final file is promoted only after the expected size and, for Proton/FEXCore, SHA-256 checks pass. Manual import buttons remain available as an **advanced fallback** for users with their own compatible packages. The first-run path must complete before a Bionic container can be created.
+The setup is repeatable: already-installed components are skipped. Temporary copies are removed after successful import. Manual import buttons remain available as an **advanced fallback** for compatible packages. Runtime installation performs no HTTP requests; the network is used only by the APK build pipeline to stage these assets.
 
-The setup uses the published candidate sources listed below. Proton is a community derivative, not Valve's official Proton package. ImageFS and runtime payloads remain separate from the APK, so APK size does not include these large files.
+The APK build uses the published candidate sources listed below. Proton is a community derivative, not Valve's official Proton package. Embedding the assets makes the APK substantially larger; CI reports the exact embedded payload size and APK artifact size.
 
 Importing or updating components does not intentionally migrate existing glibc containers. ImageFS replacement is blocked if its home folder contains containers and uses a backup/rollback path. Runtime versions are stored in versioned folders.
 
@@ -36,7 +36,7 @@ DXVK ARM64EC and VKD3D-Proton ARM64EC are candidate components, not enabled opti
 
 ## Acceptance tests still required
 
-1. Run the automatic first-time setup; verify downloaded file sizes, the Proton/FEXCore SHA-256 records, and the ImageFS structure validation.
+1. Install the APK, select Bionic in the container editor, and verify local extraction, Proton/FEXCore SHA-256 checks, and ImageFS structure validation without network access.
 2. Create a Bionic container; verify the prefix, WinHandler/WFM files and FEXCore DLLs.
 3. Launch the Wine desktop and a basic Windows x64 application.
 4. Verify audio, gamepad/input, keyboard, clipboard and window resize.
