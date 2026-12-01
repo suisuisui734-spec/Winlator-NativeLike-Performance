@@ -171,7 +171,7 @@ public final class OnlineWineRuntimeManager {
                         "GitHub did not provide a SHA-256 digest for this package. It was not installed."));
                 return;
             }
-            downloadAndProbe(activity, item, digest, callback);
+            activity.runOnUiThread(() -> downloadAndProbe(activity, item, digest, callback));
         }));
         dialog.show();
     }
