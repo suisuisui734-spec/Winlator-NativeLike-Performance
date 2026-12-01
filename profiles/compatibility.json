@@ -1,0 +1,8 @@
+{
+  "name": "Compatibility",
+  "description": "Prioritize compatibility and predictable behavior.",
+  "box64_preset": "Stability",
+  "prefer_supported_graphics_path": true,
+  "allow_fallback": true,
+  "experimental_features": false
+}
