@@ -529,7 +529,7 @@ public final class BionicRuntimeInstaller {
 
     private static String safeRelativePath(String value) throws IOException {
         if (value == null || value.trim().isEmpty()) throw new IOException("Required package path is empty");
-        String path = value.replace('\\\\', '/').trim();
+        String path = value.replace('\\', '/').trim();
         while (path.startsWith("./")) path = path.substring(2);
         if (path.startsWith("/") || path.equals("..") || path.contains("../") || path.contains("/.."))
             throw new IOException("Package contains an unsafe path");
