@@ -816,9 +816,19 @@ detail_xml_file.write_text(detail_xml, encoding="utf-8")
 
 gradle_file = APP / "app/build.gradle"
 gradle_text = gradle_file.read_text(encoding="utf-8")
-gradle_text = replace_once(gradle_text, "    ndkVersion '24.0.8215888'\\n",
-    "    aaptOptions {\\n        noCompress 'txz', 'wcp'\\n    }\\n\\n    ndkVersion '24.0.8215888'\\n",
-    "Preserve precompressed Bionic APK assets")
+if "noCompress 'txz', 'wcp'" not in gradle_text:
+    gradle_lines = gradle_text.splitlines(keepends=True)
+    ndk_indices = [i for i, line in enumerate(gradle_lines)
+                   if line.strip() == "ndkVersion '24.0.8215888'"]
+    if len(ndk_indices) != 1:
+        fail("Preserve precompressed Bionic APK assets: pinned NDK line was not found exactly once")
+    gradle_lines[ndk_indices[0]:ndk_indices[0]] = [
+        "    aaptOptions {\n",
+        "        noCompress 'txz', 'wcp'\n",
+        "    }\n",
+        "\n",
+    ]
+    gradle_text = "".join(gradle_lines)
 gradle_file.write_text(gradle_text, encoding="utf-8")
 
 print("Integrated embedded Bionic runtime setup, per-container ARM64EC/FEXCore selection and APK assets.")
