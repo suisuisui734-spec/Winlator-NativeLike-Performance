@@ -475,7 +475,8 @@ settings_xml = replace_once(settings_xml,
 
                         <Button
                             style="@style/ButtonNeutral"
-                            android:id="@+id/BTReinstallSystemFiles\"""",
+                            android:id="@+id/BTReinstallSystemFiles"
+    """,",
     """                    <View style="@style/FieldSeparator" />
 
                     <TextView
