@@ -10,7 +10,7 @@ Open Winlator **Settings** and tap **Download & install Bionic runtime**. The se
 2. **Proton ARM64EC 11.0-14.1** — downloaded from the pinned community release. The installer checks the published file size and SHA-256, then validates the WCP profile, ARM64EC marker, native AArch64 Wine loader, Unix libraries, Windows DLL directory and prefix pack.
 3. **FEXCore 2611** — downloaded from the pinned WCP release. The setup manager checks the published size and SHA-256; the importer then validates the profile/version and requires both `libwow64fex.dll` and `libarm64ecfex.dll`.
 
-The setup is repeatable: already-installed components are skipped. A failed download is not promoted from its temporary `.part` file. Manual import buttons remain available as an **advanced fallback** for users with their own compatible packages. The first-run path must complete before a Bionic container can be created.
+The setup is repeatable: already-installed components are skipped. Interrupted downloads keep a temporary `.part` file and resume with HTTP Range when the source supports it; the final file is promoted only after the expected size and, for Proton/FEXCore, SHA-256 checks pass. Manual import buttons remain available as an **advanced fallback** for users with their own compatible packages. The first-run path must complete before a Bionic container can be created.
 
 The setup uses the published candidate sources listed below. Proton is a community derivative, not Valve's official Proton package. ImageFS and runtime payloads remain separate from the APK, so APK size does not include these large files.
 
