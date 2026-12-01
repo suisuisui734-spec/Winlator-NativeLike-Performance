@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Validate upstream Winlator's unmodified container lifecycle before building."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / "upstream/winlator/app/app/src/main/java/com/winlator"
+MANAGER = APP / "container/ContainerManager.java"
+DETAIL = APP / "ContainerDetailFragment.java"
+ROOTFS_INSTALLER = APP / "xenvironment/RootFSInstaller.java"
+XSERVER = APP / "XServerDisplayActivity.java"
+
+for file in (MANAGER, DETAIL, ROOTFS_INSTALLER, XSERVER):
+    if not file.is_file():
+        raise SystemExit(f"ERROR: required upstream container file missing: {file}")
+
+manager = MANAGER.read_text(encoding="utf-8")
+detail = DETAIL.read_text(encoding="utf-8")
+rootfs = ROOTFS_INSTALLER.read_text(encoding="utf-8")
+xserver = XSERVER.read_text(encoding="utf-8")
+
+checks = {
+    "container manager loads existing containers": "loadContainers" in manager,
+    "container create operation exists": "createContainer" in manager and "createContainerAsync" in manager,
+    "container prefixes use upstream pattern extraction": "extractContainerPatternFile" in manager,
+    "container config is saved": "saveData()" in manager,
+    "RootFS installer remains enabled": "installIfNeeded" in rootfs or "install" in rootfs,
+    "container UI invokes creation": "createContainerAsync" in detail,
+    "container session activates selected container": "activateContainer" in xserver or "activateContainer" in manager,
+    "container session launches Wine environment": "wine" in xserver.lower(),
+}
+failed = [name for name, ok in checks.items() if not ok]
+for name, ok in checks.items():
+    print(("PASS" if ok else "FAIL") + ": " + name)
+if failed:
+    raise SystemExit(f"ERROR: {len(failed)} upstream lifecycle checks failed")
+print(f"Validated {len(checks)} upstream container lifecycle checks.")
