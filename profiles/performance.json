@@ -1,7 +1,7 @@
 {
   "name": "Performance",
   "description": "Performance-oriented preset; still respects device thermal limits.",
-  "box64_preset": "Performance",
+  "box64_preset": "PERFORMANCE",
   "prefer_supported_graphics_path": true,
   "allow_fallback": true,
   "experimental_features": false

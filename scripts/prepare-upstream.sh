@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+UPSTREAM_DIR="$ROOT_DIR/upstream/winlator"
+APP_DIR="$UPSTREAM_DIR/app"
+EXPECTED_UPSTREAM_COMMIT="30aafbdb9eea47b92669201621e03cd2cf04540d"
+EXPECTED_APP_COMMIT="a030f552f452158a2db64fdb32b490fa19c0b48d"
+PATCH_FILE="$ROOT_DIR/patches/0001-box64-balanced-default.patch"
+
+fail() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+
+command -v git >/dev/null 2>&1 || fail "git is required"
+[ -d "$UPSTREAM_DIR/.git" ] || [ -f "$UPSTREAM_DIR/.git" ] || fail "upstream submodule missing; clone with --recurse-submodules"
+[ -d "$APP_DIR" ] || fail "app submodule missing; run git submodule update --init --recursive"
+
+actual_upstream="$(git -C "$UPSTREAM_DIR" rev-parse HEAD)"
+actual_app="$(git -C "$APP_DIR" rev-parse HEAD)"
+
+[ "$actual_upstream" = "$EXPECTED_UPSTREAM_COMMIT" ] || fail "unexpected upstream Winlator revision: $actual_upstream"
+[ "$actual_app" = "$EXPECTED_APP_COMMIT" ] || fail "unexpected upstream app revision: $actual_app"
+
+if git -C "$APP_DIR" apply --reverse --check "$PATCH_FILE" >/dev/null 2>&1; then
+  echo "Upstream patch already applied."
+elif git -C "$APP_DIR" apply --check "$PATCH_FILE"; then
+  git -C "$APP_DIR" apply "$PATCH_FILE"
+  echo "Applied Box64 balanced-default patch."
+else
+  fail "patch does not apply cleanly; review upstream source before updating the pinned commits"
+fi
+
+grep -q 'public static final String DEFAULT = INTERMEDIATE;' \
+  "$APP_DIR/app/src/main/java/com/winlator/box64/Box64Preset.java" \
+  || fail "Box64 default patch verification failed"
+
+echo "Prepared pinned upstream Winlator source successfully."
