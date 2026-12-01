@@ -21,6 +21,7 @@ import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.concurrent.Executors;
 
@@ -169,19 +170,25 @@ public final class BionicRuntimeInstaller {
                 FileUtils.delete(staging);
                 if (!extractSafe(TarCompressorUtils.Type.ZSTD, archive, staging))
                     throw new IOException("FEXCore extraction failed");
-                if (findNamedFile(staging, "libwow64fex.dll") == null)
-                    throw new IOException("FEXCore archive does not contain libwow64fex.dll");
+                File wow64Dll = findNamedFile(staging, "libwow64fex.dll");
+                File arm64ecDll = findNamedFile(staging, "libarm64ecfex.dll");
+                if (wow64Dll == null || arm64ecDll == null || wow64Dll.length() == 0 || arm64ecDll.length() == 0)
+                    throw new IOException("FEXCore package must contain both libwow64fex.dll and libarm64ecfex.dll");
 
                 File destination = new File(new File(getImageFsDir(context), "opt/fexcore"), safeVersion);
                 if (destination.exists()) throw new IOException("FEXCore " + safeVersion + " is already installed");
                 if (!destination.getParentFile().isDirectory() && !destination.getParentFile().mkdirs())
                     throw new IOException("Unable to create FEXCore store");
+                if (!destination.mkdirs()) throw new IOException("Unable to create FEXCore version directory");
+                if (!copyFile(wow64Dll, new File(destination, "libwow64fex.dll"))
+                        || !copyFile(arm64ecDll, new File(destination, "libarm64ecfex.dll"))) {
+                    FileUtils.delete(destination);
+                    throw new IOException("Unable to stage FEXCore DLLs");
+                }
                 JSONObject metadata = new JSONObject();
                 metadata.put("version", safeVersion);
                 metadata.put("sha256", sha256(archive));
-                FileUtils.writeString(new File(staging, ".winlator-fexcore.json"), metadata.toString());
-                if (!staging.renameTo(destination) && !copyDirectory(staging, destination))
-                    throw new IOException("Unable to install FEXCore");
+                FileUtils.writeString(new File(destination, ".winlator-fexcore.json"), metadata.toString());
                 callback.onComplete(true, "FEXCore " + safeVersion + " imported");
             } catch (Exception e) {
                 Log.e("BionicRuntimeInstaller", "FEXCore import failed", e);
@@ -274,7 +281,9 @@ public final class BionicRuntimeInstaller {
         if (!target.isDirectory() && !target.mkdirs()) return false;
         File marker = new File(target, ".winlator-fexcore-" + version);
         if (marker.isFile() && new File(target, "libwow64fex.dll").isFile()) return true;
-        return copyDirectoryContents(source, target) && FileUtils.writeString(marker, "installed");
+        return copyFile(new File(source, "libwow64fex.dll"), new File(target, "libwow64fex.dll"))
+                && copyFile(new File(source, "libarm64ecfex.dll"), new File(target, "libarm64ecfex.dll"))
+                && FileUtils.writeString(marker, "installed");
     }
 
     private static File copyUri(Context context, Uri uri, String prefix) throws IOException {
@@ -409,6 +418,22 @@ public final class BionicRuntimeInstaller {
             if (new File(child, "drive_c/windows").isDirectory()) return child;
         }
         return null;
+    }
+
+    private static boolean copyFile(File source, File destination) {
+        if (source == null || !source.isFile()) return false;
+        File parent = destination.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return false;
+        try (InputStream in = new BufferedInputStream(new FileInputStream(source), BUFFER_SIZE);
+             OutputStream out = new BufferedOutputStream(new FileOutputStream(destination), BUFFER_SIZE)) {
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int n;
+            while ((n = in.read(buffer)) >= 0) out.write(buffer, 0, n);
+            FileUtils.chmod(destination, 0771);
+            return destination.isFile() && destination.length() == source.length();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private static boolean copyDirectory(File source, File destination) {
