@@ -547,3 +547,17 @@ print("Each online package receives a unique Wine ID and container-pattern file.
 print("Manual XZ/Zstandard Wine archives are supported by the built-in manager.")
 print("All installed compatible Wine runtimes remain selectable when creating containers.")
 print("Container creation and startup keep using the selected runtime's prefix pattern and Wine path.")
+
+# Duplicated containers must retain their selected runtime as well. The upstream
+# duplicate flow copies the prefix files but otherwise falls back to Main Wine.
+manager = CONTAINER_MANAGER.read_text(encoding="utf-8")
+manager = replace_once(
+    manager,
+    '        dstContainer.setName(srcContainer.getName()+" ("+context.getString(R.string.copy)+")");',
+    '        dstContainer.setName(srcContainer.getName()+" ("+context.getString(R.string.copy)+")");\n        dstContainer.setWineVersion(srcContainer.getWineVersion());',
+    "preserve runtime when duplicating a container",
+)
+CONTAINER_MANAGER.write_text(manager, encoding="utf-8")
+if "dstContainer.setWineVersion(srcContainer.getWineVersion())" not in manager:
+    fail("Duplicated containers do not preserve the selected Wine runtime")
+
