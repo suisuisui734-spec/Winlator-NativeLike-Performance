@@ -64,6 +64,85 @@ installed_method_new = """    public static ArrayList<WineInfo> getInstalledWine
         return wineInfos;
     }"""
 wine_text = replace_once(wine_text, installed_method_old, installed_method_new, "WineInstaller.getInstalledWineInfos")
+
+# Make the upstream version probe use the candidate runtime PATH and its own
+# x86-64 libraries. The stock launcher otherwise keeps PATH on /opt/wine and
+# Box64_LD_LIBRARY_PATH on only RootFS system libraries.
+probe_fields_old = """public abstract class WineInstaller {
+"""
+probe_fields_new = """public abstract class WineInstaller {
+    private static volatile String lastWineVersionProbeOutput = "";
+    private static volatile int lastWineVersionProbeExitCode = -1;
+
+    public static String getLastWineVersionProbeOutput() {
+        return lastWineVersionProbeOutput;
+    }
+
+    public static int getLastWineVersionProbeExitCode() {
+        return lastWineVersionProbeExitCode;
+    }
+"""
+wine_text = replace_once(wine_text, probe_fields_old, probe_fields_new, "WineInstaller probe diagnostics")
+
+probe_root_old = """        RootFS rootFS = RootFS.find(context);
+        File rootDir = rootFS.getRootDir();
+        String wineBinPath = wineBin64.isFile() ? wineBin64.getPath() : wineBin.getPath();
+        final String winePath = wineDir.getPath();
+
+        final AtomicReference<WineInfo> wineInfoRef = new AtomicReference<>();
+        Callback<String> debugCallback = (line) -> {
+            Pattern pattern = Pattern.compile("^wine\\\\-([0-9\\\\.]+)\\\\-?([0-9\\\\.]+)?", Pattern.CASE_INSENSITIVE);
+"""
+probe_root_new = """        RootFS rootFS = RootFS.find(context);
+        File rootDir = rootFS.getRootDir();
+
+        // Direct the ordinary Winlator launcher to the imported runtime.
+        rootFS.setWinePath(wineDir.getPath());
+        lastWineVersionProbeOutput = "";
+        lastWineVersionProbeExitCode = -1;
+        final StringBuilder probeOutput = new StringBuilder();
+        String wineBinPath = wineBin64.isFile() ? wineBin64.getPath() : wineBin.getPath();
+        final String winePath = wineDir.getPath();
+
+        final AtomicReference<WineInfo> wineInfoRef = new AtomicReference<>();
+        Callback<String> debugCallback = (line) -> {
+            synchronized (probeOutput) {
+                probeOutput.append(line).append('\\n');
+                if (probeOutput.length() > 8192) probeOutput.delete(0, probeOutput.length() - 8192);
+            }
+            Pattern pattern = Pattern.compile("^wine\\\\-([0-9\\\\.]+)\\\\-?([0-9\\\\.]+)?", Pattern.CASE_INSENSITIVE);
+"""
+wine_text = replace_once(wine_text, probe_root_old, probe_root_new, "WineInstaller candidate PATH and diagnostics")
+
+probe_guest_old = """        GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();
+        guestProgramLauncherComponent.setGuestExecutable(wineBinPath+" --version");
+        guestProgramLauncherComponent.setTerminationCallback((status) -> {
+            callback.call(wineInfoRef.get());
+            ProcessHelper.removeDebugCallback(debugCallback);
+        });
+"""
+probe_guest_new = """        GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();
+        guestProgramLauncherComponent.setGuestExecutable(wineBinPath+" --version");
+
+        // Box64 resolves x86-64 shared objects from BOX64_LD_LIBRARY_PATH.
+        // Add Wine private libraries first, retaining RootFS libraries as fallback.
+        EnvVars probeEnvVars = new EnvVars();
+        String runtimeLibPath = new File(wineDir, "lib").getPath()
+                + File.pathSeparator + new File(wineDir, "lib/wine/x86_64-unix").getPath();
+        String systemLibPath = new File(rootDir, "/lib/x86_64-linux-gnu").getPath();
+        probeEnvVars.put("BOX64_LD_LIBRARY_PATH", runtimeLibPath + File.pathSeparator + systemLibPath);
+        guestProgramLauncherComponent.setEnvVars(probeEnvVars);
+
+        guestProgramLauncherComponent.setTerminationCallback((status) -> {
+            ProcessHelper.removeDebugCallback(debugCallback);
+            synchronized (probeOutput) {
+                lastWineVersionProbeOutput = probeOutput.toString();
+            }
+            lastWineVersionProbeExitCode = status;
+            callback.call(wineInfoRef.get());
+        });
+"""
+wine_text = replace_once(wine_text, probe_guest_old, probe_guest_new, "WineInstaller Box64 library search path")
 WINE_INSTALLER.write_text(wine_text, encoding="utf-8")
 
 # Show the selector when a single runtime exists and preselect Wine 11 only for
