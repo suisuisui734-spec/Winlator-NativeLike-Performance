@@ -45,7 +45,11 @@ def main() -> None:
         if not any(name == directory or name.startswith(directory + "/") for name in names):
             fail(f"Required Wine architecture directory is missing: {directory}")
 
-    digest = hashlib.sha256(args.archive.read_bytes()).hexdigest()
+    digest_builder = hashlib.sha256()
+    with args.archive.open("rb") as archive_stream:
+        for chunk in iter(lambda: archive_stream.read(1024 * 1024), b""):
+            digest_builder.update(chunk)
+    digest = digest_builder.hexdigest()
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
     if data.get("compression") != "zstd":
         fail("Manifest compression must be zstd")
