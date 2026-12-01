@@ -25,7 +25,7 @@ checks = {
     "all three payloads are copied from APK assets": all(name in text["setup"] for name in ("bionic-imagefs", "DroidDeck-proton-11.0-14.1-arm64ec.wcp", "FEXCore-2611-ae495b971.wcp")),
     "Proton and FEXCore embedded package hashes remain pinned": "c968d9c66c2923ad9761f6bfb754e02e1dfe188222777f807a7425607b2f2ea5" in text["setup"] and "fecfa1e86341185a91d6830371fcbc9f512a40b0fff7f3d8ed1ff0d4d55485e1" in text["setup"],
     "installer accepts only app-private file URIs for internal archive copies": '"file".equalsIgnoreCase(uri.getScheme())' in text["installer"] and "app-private cache file" in text["installer"],
-    "container creation automatically installs embedded components": "setupBundledComponentsAsync(context" in text["integration"] and "Installing embedded Bionic runtime from this APK" in text["integration"],
+    "container creation automatically installs embedded components": "setupBundledComponentsAsync(context" in text["integration"] and "Preparing embedded Bionic runtime" in text["integration"] and "Copying runtime archives from the APK" in text["integration"],
     "Gradle preserves precompressed APK runtime assets": "noCompress 'txz', 'wcp'" in text["integration"],
     "build stages all Bionic payloads into APK assets": "prepare-bionic-apk-assets.py" in text["prepare"] and "APP_ASSETS" in text["asset_stager"] and "imagefs_bionic.txz" in text["asset_stager"],
     "automatic runtime setup manager exists": "setupRequiredComponentsAsync" in text["setup"],
