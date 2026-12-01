@@ -193,7 +193,8 @@ runtime_methods = """    private void updateWine11RuntimeStatus(View view) {
         Wine11RuntimeImporter.importPackageAsync(context, uri, wineInfo -> {
             preloaderDialog.closeOnUiThread();
             if (wineInfo == null) {
-                AppUtils.showToast(context, R.string.wine11_runtime_import_failed);
+                String detail = Wine11RuntimeImporter.getLastError();
+                AppUtils.showToast(context, "Wine 11 import failed: " + detail);
                 return;
             }
 
