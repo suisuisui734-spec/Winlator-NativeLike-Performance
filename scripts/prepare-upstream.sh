@@ -34,6 +34,7 @@ else
 fi
 
 python3 "$MULTI_RUNTIME_INTEGRATION"
+python3 "$ROOT_DIR/scripts/validate-runtime-matrix.py" --self-test
 
 APP_JAVA="$APP_DIR/app/src/main/java/com/winlator"
 grep -q 'detectWineArchiveType' "$APP_JAVA/core/WineInstaller.java" \
