@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "presets": {
+    "fexcore-balanced": {
+      "translator": "FEXCore",
+      "container_variant": "bionic",
+      "preset_id": "BALANCED",
+      "default": true,
+      "settings": {
+        "FEX_TSOENABLED": "1"
+      },
+      "notes": "Keep TSO enabled for compatibility. Additional toggles should be exposed only when the installed FEXCore build supports them."
+    },
+    "fexcore-extreme": {
+      "translator": "FEXCore",
+      "container_variant": "bionic",
+      "preset_id": "EXTREME",
+      "default": false,
+      "experimental": true,
+      "requires_explicit_user_selection": true,
+      "settings": {
+        "FEX_TSOENABLED": "0",
+        "FEX_VECTORTSO": "0",
+        "FEX_MEMCPYSETTSO": "0",
+        "FEX_HALFBARRIERTSO": "0",
+        "FEX_X87REDUCEDPRECISION": "1",
+        "FEX_MULTIBLOCK": "1",
+        "FEX_SMALLTSCSCALE": "1",
+        "FEX_VOLATILEMETADATA": "1"
+      },
+      "compatibility_warning": "Disabling TSO-related safeguards can break applications or cause instability. Extreme is not the default and must be validated per device and game."
+    },
+    "box64-balanced": {
+      "translator": "Box64",
+      "container_variant": "glibc",
+      "preset_id": "BALANCED",
+      "default": true,
+      "settings_source": "upstream-Box64-preset-manager"
+    },
+    "box64-extreme": {
+      "translator": "Box64",
+      "container_variant": "glibc",
+      "preset_id": "EXTREME",
+      "default": false,
+      "experimental": true,
+      "requires_explicit_user_selection": true,
+      "settings_source": "Box64-preset-registry-in-the-integrated-build",
+      "compatibility_warning": "Only expose this preset when the installed Box64 build contains the EXTREME preset definition. Do not map this label to an empty or unrelated preset."
+    }
+  },
+  "selection_rules": [
+    "FEXCore presets are available only in Bionic ARM64EC containers.",
+    "Box64 presets are available only in glibc x86_64 containers.",
+    "Extreme presets are opt-in and visibly marked experimental.",
+    "Do not silently substitute Balanced when the requested Extreme preset is missing; report it as unavailable."
+  ]
+}
