@@ -124,13 +124,38 @@ probe_guest_old = """        GuestProgramLauncherComponent guestProgramLauncherC
 probe_guest_new = """        GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();
         guestProgramLauncherComponent.setGuestExecutable(wineBinPath+" --version");
 
-        // Box64 resolves x86-64 shared objects from BOX64_LD_LIBRARY_PATH.
-        // Add Wine private libraries first, retaining RootFS libraries as fallback.
+        // Box64 must be able to resolve both Wine's private Unix libraries
+        // and the complete multiarch system library set from Winlator's RootFS.
+        // The previous probe replaced GuestProgramLauncherComponent's default
+        // BOX64_LD_LIBRARY_PATH with only /lib/x86_64-linux-gnu. On RootFS images
+        // where libraries such as libunwind/libgnutls live under /usr/lib, this
+        // makes dlopen(ntdll.so) fail even though ntdll.so itself was extracted.
         EnvVars probeEnvVars = new EnvVars();
-        String runtimeLibPath = new File(wineDir, "lib").getPath()
-                + File.pathSeparator + new File(wineDir, "lib/wine/x86_64-unix").getPath();
-        String systemLibPath = new File(rootDir, "lib/x86_64-linux-gnu").getPath();
-        probeEnvVars.put("BOX64_LD_LIBRARY_PATH", runtimeLibPath + File.pathSeparator + systemLibPath);
+        File[] box64LibraryDirs = new File[] {
+                new File(wineDir, "lib/wine/x86_64-unix"),
+                new File(wineDir, "lib"),
+                new File(rootDir, "lib/x86_64-linux-gnu"),
+                new File(rootDir, "usr/lib/x86_64-linux-gnu"),
+                new File(rootDir, "usr/lib"),
+                new File(rootDir, "lib"),
+                new File(rootDir, "lib64")
+        };
+        StringBuilder box64LibraryPath = new StringBuilder();
+        for (File libraryDir : box64LibraryDirs) {
+            if (!libraryDir.isDirectory()) continue;
+            if (box64LibraryPath.length() > 0) box64LibraryPath.append(File.pathSeparator);
+            box64LibraryPath.append(libraryDir.getAbsolutePath());
+        }
+        if (box64LibraryPath.length() == 0) {
+            callback.call(null);
+            ProcessHelper.removeDebugCallback(debugCallback);
+            return;
+        }
+        probeEnvVars.put("BOX64_LD_LIBRARY_PATH", box64LibraryPath.toString());
+        // Ask Box64 to report unresolved shared objects during this one-time
+        // validation so an import failure contains an actionable loader error.
+        probeEnvVars.put("BOX64_LOG", "1");
+        probeEnvVars.put("BOX64_DLSYM_ERROR", "1");
         guestProgramLauncherComponent.setEnvVars(probeEnvVars);
 
         guestProgramLauncherComponent.setTerminationCallback((status) -> {
