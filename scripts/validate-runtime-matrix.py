@@ -111,7 +111,12 @@ def validate(matrix: dict, profiles: dict) -> list[str]:
     box_extreme = preset_map.get("box64-extreme", {})
     if fex_balanced.get("translator") != "FEXCore" or fex_balanced.get("container_variant") != "bionic":
         errors.append("FEXCore Balanced must be bound to Bionic containers")
-    if fex_balanced.get("settings", {}).get("FEX_TSOENABLED") != "1":
+    balanced_settings = fex_balanced.get("settings", {})
+    for key in ("FEX_TSOENABLED", "FEX_VECTORTSOENABLED", "FEX_MEMCPYSETTSOENABLED",
+                "FEX_HALFBARRIERTSOENABLED", "FEX_X87REDUCEDPRECISION", "FEX_MULTIBLOCK"):
+        if key not in balanced_settings:
+            errors.append(f"FEXCore Balanced is missing the supported setting {key}")
+    if balanced_settings.get("FEX_TSOENABLED") != "1":
         errors.append("FEXCore Balanced must keep TSO enabled")
     if fex_extreme.get("translator") != "FEXCore" or fex_extreme.get("container_variant") != "bionic":
         errors.append("FEXCore Extreme must be bound to Bionic containers")
@@ -119,12 +124,40 @@ def validate(matrix: dict, profiles: dict) -> list[str]:
         errors.append("FEXCore Extreme must be opt-in and experimental")
     if fex_extreme.get("requires_explicit_user_selection") is not True:
         errors.append("FEXCore Extreme must require explicit user selection")
+    extreme_fex_settings = fex_extreme.get("settings", {})
+    for key in ("FEX_TSOENABLED", "FEX_VECTORTSOENABLED", "FEX_MEMCPYSETTSOENABLED",
+                "FEX_HALFBARRIERTSOENABLED", "FEX_X87REDUCEDPRECISION", "FEX_MULTIBLOCK",
+                "FEX_SMALLTSCSCALE", "FEX_VOLATILEMETADATA"):
+        if key not in extreme_fex_settings:
+            errors.append(f"FEXCore Extreme is missing the supported setting {key}")
+    if extreme_fex_settings.get("FEX_TSOENABLED") != "0":
+        errors.append("FEXCore Extreme must be the explicit TSO-disabled profile")
     if box_extreme.get("translator") != "Box64" or box_extreme.get("container_variant") != "glibc":
         errors.append("Box64 Extreme must be bound to glibc containers")
     if box_extreme.get("default") is not False or box_extreme.get("experimental") is not True:
         errors.append("Box64 Extreme must be opt-in and experimental")
-    if box_extreme.get("settings_source") != "Box64-preset-registry-in-the-integrated-build":
-        errors.append("Box64 Extreme must be backed by a real preset registry, not a decorative label")
+    if box_extreme.get("preset_id") != "EXTREME":
+        errors.append("Box64 Extreme must use the integrated EXTREME preset identifier")
+    if box_extreme.get("settings_source") != "scripts/integrate-extreme-presets.py":
+        errors.append("Box64 Extreme must be backed by the real upstream source integration")
+    box_extreme_settings = box_extreme.get("settings", {})
+    expected_box64 = {
+        "BOX64_DYNAREC_SAFEFLAGS": "1",
+        "BOX64_DYNAREC_FASTNAN": "1",
+        "BOX64_DYNAREC_FASTROUND": "1",
+        "BOX64_DYNAREC_X87DOUBLE": "0",
+        "BOX64_DYNAREC_BIGBLOCK": "3",
+        "BOX64_DYNAREC_STRONGMEM": "0",
+        "BOX64_DYNAREC_FORWARD": "1024",
+        "BOX64_DYNAREC_CALLRET": "1",
+        "BOX64_DYNAREC_WAIT": "1",
+        "BOX64_DYNAREC_NATIVEFLAGS": "1",
+        "BOX64_DYNAREC_WEAKBARRIER": "2",
+        "BOX64_DYNAREC_PAUSE": "1"
+    }
+    for key, value in expected_box64.items():
+        if box_extreme_settings.get(key) != value:
+            errors.append(f"Box64 Extreme must define {key}={value}")
 
     return errors
 
