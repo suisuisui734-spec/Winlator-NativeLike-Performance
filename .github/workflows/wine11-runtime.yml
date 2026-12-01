@@ -2,6 +2,19 @@ name: Wine 11 manual runtime package and Winlator APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/wine11-runtime.yml"
+      - "scripts/build-wine11-runtime.sh"
+      - "scripts/prepare-upstream.sh"
+      - "scripts/integrate-manual-wine11.py"
+      - "scripts/prepare-wine11-manifest.py"
+      - "scripts/validate-runtime-manifest.py"
+      - "scripts/package-wine11-runtime.py"
+      - "runtime-bundle/**"
+      - "patches/**"
   push:
     branches:
       - main
