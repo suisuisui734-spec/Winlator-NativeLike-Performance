@@ -72,8 +72,32 @@ detail_text = CONTAINER_DETAIL.read_text(encoding="utf-8")
 detail_text = replace_once(
     detail_text,
     "if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);",
-    "if (!wineInfos.isEmpty()) loadWineVersionSpinner(view, sWineVersion, wineInfos);",
-    "Wine selector visibility",
+    """boolean containerUsesWine11 = !isEditMode()
+                || (container != null && "11.0".equals(WineInfo.fromIdentifier(context, container.getWineVersion()).fullVersion()));
+        if (!wineInfos.isEmpty() && containerUsesWine11) loadWineVersionSpinner(view, sWineVersion, wineInfos);""",
+    "Wine selector visibility and existing-container preservation",
+)
+detail_text = replace_once(
+    detail_text,
+    """                    if (wineInfos.size() > 1) {
+                        data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
+                    }""",
+    """                    if (!isEditMode() && !wineInfos.isEmpty()) {
+                        data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
+                    }""",
+    "new-container Wine 11 persistence",
+)
+detail_text = replace_once(
+    detail_text,
+    """        view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {
+            try {""",
+    """        view.findViewById(R.id.BTConfirm).setOnClickListener((v) -> {
+            if (!isEditMode() && wineInfos.isEmpty()) {
+                AppUtils.showToast(context, R.string.wine11_install_before_container);
+                return;
+            }
+            try {""",
+    "require Wine 11 before creating new container",
 )
 spinner_old = """        sWineVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, wineInfos));
         if (isEditMode()) AppUtils.setSpinnerSelectionFromValue(sWineVersion, WineInfo.fromIdentifier(context, container.getWineVersion()).toString());"""
@@ -252,6 +276,7 @@ new_strings = """    <string name="unable_to_install_wine">Unable to install Win
     <string name="wine11_runtime_import_help">Select the separate Wine 11 import ZIP. The runtime is stored in app data and is not included in the APK.</string>
     <string name="import_wine11_runtime">Install from package</string>
     <string name="wine11_runtime_import_failed">Unable to import Wine 11. Check the package, checksum, and available storage.</string>
+    <string name="wine11_install_before_container">Install the Wine 11.0 runtime in Settings before creating a new container.</string>
 """
 strings_text = replace_once(strings_text, string_anchor, new_strings, "Wine 11 string resources")
 STRINGS.write_text(strings_text, encoding="utf-8")
