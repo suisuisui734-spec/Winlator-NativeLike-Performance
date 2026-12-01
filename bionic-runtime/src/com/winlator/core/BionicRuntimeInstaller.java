@@ -88,7 +88,9 @@ public final class BionicRuntimeInstaller {
                     throw new IOException("Unable to safely back up the previous Bionic ImageFS");
                 boolean installed = staging.renameTo(destination) || copyDirectory(staging, destination);
                 if (!installed) {
-                    if (backup.exists()) backup.renameTo(destination);
+                    FileUtils.delete(destination);
+                    if (backup.exists() && !backup.renameTo(destination))
+                        throw new IOException("Install failed and previous ImageFS backup could not be restored");
                     throw new IOException("Unable to install Bionic ImageFS; previous version restored");
                 }
                 FileUtils.delete(backup);
