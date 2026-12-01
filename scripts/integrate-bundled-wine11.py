@@ -13,8 +13,9 @@ manifest_source = root / "runtime-bundle" / "assets" / "runtime" / "wine11" / "m
 
 rootfs_installer = app / "app/src/main/java/com/winlator/xenvironment/RootFSInstaller.java"
 wine_installer = app / "app/src/main/java/com/winlator/core/WineInstaller.java"
+container_detail = app / "app/src/main/java/com/winlator/ContainerDetailFragment.java"
 
-for required in (source_class, manifest_source, rootfs_installer, wine_installer):
+for required in (source_class, manifest_source, rootfs_installer, wine_installer, container_detail):
     if not required.is_file():
         sys.exit(f"ERROR: required integration input is missing: {required}")
 
@@ -56,6 +57,30 @@ if wine_text.count(required_wine_anchor) != 1:
     sys.exit("ERROR: upstream WineInstaller API changed; review prefix-generation integration")
 if 'container-pattern-"+wineInfo.fullVersion()' not in wine_text:
     sys.exit("ERROR: upstream versioned Wine container-pattern lifecycle changed")
+
+# New containers should select the bundled Wine 11.0 runtime automatically
+# once it is installed. Existing containers retain their saved Wine selection.
+detail_text = container_detail.read_text(encoding="utf-8")
+spinner_old = """        sWineVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, wineInfos));
+        if (isEditMode()) AppUtils.setSpinnerSelectionFromValue(sWineVersion, WineInfo.fromIdentifier(context, container.getWineVersion()).toString());"""
+spinner_new = """        sWineVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, wineInfos));
+        if (isEditMode()) {
+            AppUtils.setSpinnerSelectionFromValue(sWineVersion, WineInfo.fromIdentifier(context, container.getWineVersion()).toString());
+        }
+        else {
+            for (int i = 0; i < wineInfos.size(); i++) {
+                WineInfo wineInfo = wineInfos.get(i);
+                if (wineInfo != WineInfo.MAIN_WINE_INFO && "11.0".equals(wineInfo.fullVersion())) {
+                    sWineVersion.setSelection(i);
+                    break;
+                }
+            }
+        }"""
+if spinner_new not in detail_text:
+    if detail_text.count(spinner_old) != 1:
+        sys.exit("ERROR: ContainerDetailFragment Wine spinner anchor changed; refusing unsafe edit")
+    detail_text = detail_text.replace(spinner_old, spinner_new, 1)
+container_detail.write_text(detail_text, encoding="utf-8")
 
 manifest = json.loads(manifest_source.read_text(encoding="utf-8"))
 archive_source = manifest_source.parent / "wine11-runtime.tzst"
