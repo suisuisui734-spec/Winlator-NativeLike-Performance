@@ -75,6 +75,8 @@ def replace_method(source, signature, replacement, label):
 for source, destination in (
     (ROOT / "bionic-runtime/src/com/winlator/core/BionicRuntimeInstaller.java",
      JAVA / "core/BionicRuntimeInstaller.java"),
+    (ROOT / "bionic-runtime/src/com/winlator/core/BionicRuntimeSetupManager.java",
+     JAVA / "core/BionicRuntimeSetupManager.java"),
     (ROOT / "bionic-runtime/src/com/winlator/core/BionicFexCoreManager.java",
      JAVA / "core/BionicFexCoreManager.java"),
     (ROOT / "bionic-runtime/src/com/winlator/xenvironment/components/BionicProgramLauncherComponent.java",
@@ -422,7 +424,7 @@ path.write_text(s, encoding="utf-8")
 settings_file = JAVA / "SettingsFragment.java"
 settings = settings_file.read_text(encoding="utf-8")
 settings = replace_once(settings, "import com.winlator.core.AppUtils;\n",
-    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\n",
+    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\n",
     "Settings Bionic installer import")
 settings = replace_once(settings, "import android.widget.TextView;\n",
     "import android.widget.TextView;\nimport android.widget.Toast;\n",
@@ -469,11 +471,39 @@ settings = replace_once(settings,
     """        preferences = PreferenceManager.getDefaultSharedPreferences(context);
         view.findViewById(R.id.BTImportBionicImageFs).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.IMAGEFS));
         view.findViewById(R.id.BTImportArm64EcProton).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.PROTON));
+        view.findViewById(R.id.BTSetupBionicRuntime).setOnClickListener(v -> setupBionicRuntimeAutomatically());
         view.findViewById(R.id.BTImportFexCore2611).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.FEXCORE));
 """, "Settings Bionic import click listeners")
 settings = replace_once(settings,
     "    private void loadGamepadModelSpinner(Spinner sGamepadModel) {",
-    """    private void selectBionicRuntimeFile(BionicImportKind kind) {
+    """    private void setupBionicRuntimeAutomatically() {
+        Context context = getContext();
+        if (context == null) return;
+        View fragmentView = getView();
+        TextView status = fragmentView == null ? null : fragmentView.findViewById(R.id.TVBionicSetupStatus);
+        preloaderDialog.show(R.string.preparing_installation);
+        BionicRuntimeSetupManager.setupRequiredComponentsAsync(context,
+            (component, downloadedBytes, totalBytes) -> {
+                if (status == null) return;
+                String label = component;
+                if (totalBytes > 0L) {
+                    int percent = (int) Math.min(100L, (downloadedBytes * 100L) / totalBytes);
+                    label += " — " + percent + "%";
+                }
+                status.setText(label);
+            },
+            (success, message) -> {
+                preloaderDialog.closeOnUiThread();
+                Activity activity = getActivity();
+                if (activity == null) return;
+                if (status != null) status.setText(success
+                        ? "Ready: all required Bionic components are installed."
+                        : "Setup failed: " + message);
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+            });
+    }
+
+    private void selectBionicRuntimeFile(BionicImportKind kind) {
         pendingBionicImport = kind;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -510,7 +540,25 @@ settings_xml = replace_once(settings_xml,
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Import large runtime components manually. They are stored separately from the APK." />
+                        android:text="Download and install required Bionic components automatically. Large packages stay outside the APK." />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTSetupBionicRuntime"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Download &amp; install Bionic runtime" />
+
+                    <TextView
+                        android:id="@+id/TVBionicSetupStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Runtime setup has not been run." />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Advanced fallback: import packages manually if automatic download is unavailable." />
 
                     <Button
                         style="@style/ButtonNeutral"
