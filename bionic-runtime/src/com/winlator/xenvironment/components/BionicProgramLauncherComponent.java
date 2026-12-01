@@ -91,14 +91,18 @@ public final class BionicProgramLauncherComponent extends EnvironmentComponent {
             }
 
             EnvVars vars = new EnvVars();
+            vars.putAll(extraEnvVars);
+            vars.putAll(fexConfig);
             vars.put("HOME", new File(rootDir, RootFS.HOME_PATH).getPath());
             vars.put("USER", RootFS.USER);
             vars.put("TMPDIR", rootFS.getTmpDir().getPath());
-            vars.put("DISPLAY", ":0");
+            vars.put("DISPLAY", extraEnvVars.has("DISPLAY") ? extraEnvVars.get("DISPLAY") : ":0");
             vars.put("WINEPREFIX", prefix.getAbsolutePath());
             vars.put("WINEARCH", "win64");
-            vars.put("WINEDEBUG", "-all");
-            vars.put("PATH", wine.getParentFile().getAbsolutePath() + ":" + new File(rootDir, "usr/bin").getAbsolutePath());
+            if (!extraEnvVars.has("WINEDEBUG")) vars.put("WINEDEBUG", "-all");
+            if (!vars.has("WINEESYNC")) vars.put("WINEESYNC", "1");
+            vars.put("PATH", wine.getParentFile().getAbsolutePath() + ":"
+                    + new File(rootDir, "usr/bin").getAbsolutePath() + ":/system/bin");
             vars.put("LD_LIBRARY_PATH", unixLib.getAbsolutePath() + ":"
                     + new File(runtimeDir, "lib").getAbsolutePath() + ":"
                     + new File(rootDir, "usr/lib").getAbsolutePath() + ":/system/lib64");
@@ -108,10 +112,10 @@ public final class BionicProgramLauncherComponent extends EnvironmentComponent {
             vars.put("WINE_DISABLE_FULLSCREEN_HACK", "1");
 
             File sysvshm = new File(rootDir, "usr/lib/libandroid-sysvshm.so");
-            if (sysvshm.isFile()) vars.put("LD_PRELOAD", sysvshm.getAbsolutePath());
-
-            vars.putAll(fexConfig);
-            vars.putAll(extraEnvVars);
+            if (sysvshm.isFile()) {
+                String existingPreload = extraEnvVars.get("LD_PRELOAD");
+                vars.put("LD_PRELOAD", (existingPreload.isEmpty() ? "" : existingPreload + ":") + sysvshm.getAbsolutePath());
+            }
 
             String guestArgs = guestExecutable.replaceFirst("^(wine|wine64)\\s*", "").trim();
             String command = quote(wine.getAbsolutePath()) + (guestArgs.isEmpty() ? "" : " " + guestArgs);
