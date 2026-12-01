@@ -6,7 +6,7 @@ An Android-only Winlator customization based on the pinned official Winlator sou
 
 The intended primary runtime is **Proton ARM64EC + FEXCore in a Bionic container**. A separate **Wine/Proton x86_64 + Box64 in a glibc container** remains available as a compatibility path. These execution modes are strictly separated and stored per container.
 
-This branch ports the Bionic ImageFS importer, Proton ARM64EC/FEXCore installer, separate per-container variant, prefix-pack path and direct launcher into the pinned official source. Its first-run setup is intended to download and install Bionic ImageFS, Proton ARM64EC and FEXCore automatically from Settings; manual import remains an advanced fallback. It remains experimental until CI and physical-device acceptance tests pass. The Bionic option appears only after all required components are installed. See docs/ARM64EC-BIONIC-MIGRATION.md and docs/ARM64EC-BIONIC-IMPORT.md.
+This branch packages the Bionic ImageFS, Proton ARM64EC and FEXCore archives directly inside the APK. When a user selects the Bionic container type for the first time, Winlator copies and installs those embedded assets locally; it does not download runtime components during app use. Settings also provides an offline install/repair action, while manual import remains an advanced fallback. The path remains experimental until CI and physical-device acceptance tests pass. See docs/ARM64EC-BIONIC-MIGRATION.md and docs/ARM64EC-BIONIC-IMPORT.md.
 
 ## Proton ARM64EC candidate
 
@@ -14,7 +14,7 @@ The newest candidate found for this migration is **DroidDeck-Proton 11.0-14.1 AR
 
 Release notes: https://github.com/The412Banner/winlator-contents/releases/tag/bionic-layers-20261129-v19
 
-Runtime packages remain separate from the APK and are intended to be installed by the first-run downloader (or imported manually as a fallback). Proton and FEXCore downloads use pinned size and SHA-256 checks. The Bionic ImageFS source does not currently publish a digest verified by this project, so its extracted layout and required libraries are validated instead. Do not bundle large Wine/Proton, FEXCore, DXVK or VKD3D archives into the APK.
+The Bionic ImageFS, Proton ARM64EC WCP and FEXCore WCP are staged as APK assets during the build. The build pipeline pins Proton/FEXCore size and SHA-256, checks archive signatures, and records the ImageFS build-time SHA-256 in the embedded manifest; ImageFS is additionally validated for its Bionic filesystem layout when installed. These payloads make the APK substantially larger, but no runtime download is needed after installation. DXVK/VKD3D are not bundled because their Mali/Vulkan feature path is not yet validated.
 
 ## Execution paths
 
@@ -44,7 +44,11 @@ See config/component-profiles.json for the profile contract and config/runtime-m
 
 ## Existing runtime manager
 
-The optional Wine/Proton Runtime Manager remains limited to the x86_64 + Box64 path. Bionic ARM64EC uses the separate first-run setup in Settings, with manual package imports available as a fallback, and launches through the Bionic/FEXCore launcher.
+The optional Wine/Proton Runtime Manager remains limited to the x86_64 + Box64 path. Bionic ARM64EC uses the embedded APK assets and local installer, with Settings repair and manual package import as fallbacks, and launches through the Bionic/FEXCore launcher.
+
+## APK size and packaging
+
+The build downloads the three runtime archives into the app's `assets/bionic-runtime/` directory and embeds them in the APK without recompressing the already-compressed archives. The generated assets are not committed to the Git repository. The CI log prints the exact total payload size and the final APK artifact size; expect a substantially larger APK than the upstream Winlator build.
 
 ## Build and validation
 
@@ -63,7 +67,7 @@ cd upstream/winlator/app
 ## Required physical-device acceptance tests
 
 1. APK installs and opens.
-2. Automatic setup downloads and installs Bionic ImageFS, Proton ARM64EC and FEXCore; Proton/FEXCore digest validation and ImageFS structural validation pass.
+2. Selecting Bionic installs the embedded ImageFS, Proton ARM64EC and FEXCore offline; package digests and ImageFS structure validation pass.
 3. ARM64EC prefix/container-pattern generation succeeds.
 4. ARM64EC Wine starts through the Bionic/FEXCore launcher without Box64.
 5. A basic Windows x64 program starts.
