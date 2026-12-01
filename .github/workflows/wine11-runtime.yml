@@ -1,4 +1,4 @@
-name: Wine 11 runtime and Winlator APK
+name: Wine 11 manual runtime package and Winlator APK
 
 on:
   workflow_dispatch:
@@ -9,9 +9,10 @@ on:
       - ".github/workflows/wine11-runtime.yml"
       - "scripts/build-wine11-runtime.sh"
       - "scripts/prepare-upstream.sh"
-      - "scripts/integrate-bundled-wine11.py"
+      - "scripts/integrate-manual-wine11.py"
       - "scripts/prepare-wine11-manifest.py"
       - "scripts/validate-runtime-manifest.py"
+      - "scripts/package-wine11-runtime.py"
       - "runtime-bundle/**"
       - "patches/**"
 
@@ -38,9 +39,9 @@ jobs:
           path: |
             runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst
             runtime-bundle/assets/runtime/wine11/manifest.json
-          key: wine11-runtime-${{ runner.os }}-${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
+          key: wine11-runtime-\${{ runner.os }}-\${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
           restore-keys: |
-            wine11-runtime-${{ runner.os }}-
+            wine11-runtime-\${{ runner.os }}-
 
       - name: Install Wine 11 build dependencies
         if: steps.wine-cache.outputs.cache-hit != 'true'
@@ -62,11 +63,19 @@ jobs:
         if: steps.wine-cache.outputs.cache-hit != 'true'
         run: bash scripts/build-wine11-runtime.sh
 
-      - name: Validate ready runtime bundle
+      - name: Validate external Wine 11 runtime
         run: |
           python3 scripts/validate-runtime-manifest.py
           python3 scripts/validate-runtime-manifest.py \
             --require-ready runtime-bundle/assets/runtime/wine11/manifest.json
+
+      - name: Create manual-import ZIP package
+        run: |
+          python3 scripts/package-wine11-runtime.py \
+            --manifest runtime-bundle/assets/runtime/wine11/manifest.json \
+            --archive runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst \
+            --output runtime-bundle/dist/wine11-runtime-import.zip
+          unzip -l runtime-bundle/dist/wine11-runtime-import.zip
 
       - name: Cache validated Wine 11 runtime
         if: steps.wine-cache.outputs.cache-hit != 'true'
@@ -75,12 +84,12 @@ jobs:
           path: |
             runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst
             runtime-bundle/assets/runtime/wine11/manifest.json
-          key: wine11-runtime-${{ runner.os }}-${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
+          key: wine11-runtime-\${{ runner.os }}-\${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
 
       - name: Locate Android SDK
         shell: bash
         run: |
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDK_ROOT="\${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
@@ -96,10 +105,10 @@ jobs:
             "ndk;24.0.8215888" \
             "cmake;3.22.1"
 
-      - name: Apply project patches and bundled runtime integration
+      - name: Apply project patches and manual runtime import integration
         run: bash scripts/prepare-upstream.sh
 
-      - name: Build debug APK with Wine 11 bundled
+      - name: Build debug APK without Wine 11 payload
         working-directory: upstream/winlator/app
         run: |
           chmod +x gradlew
@@ -107,30 +116,36 @@ jobs:
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             assembleDebug
 
-      - name: Verify Wine 11 payload is embedded in APK
+      - name: Verify APK excludes external Wine 11 payload
         working-directory: upstream/winlator/app
         run: |
           APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)"
           test -n "$APK"
-          unzip -l "$APK" | grep -F "assets/runtime/wine11/wine11-runtime.tzst"
-          unzip -l "$APK" | grep -F "assets/runtime/wine11/manifest.json"
-          echo "Verified bundled Wine 11 assets in $APK"
+          if unzip -l "$APK" | grep -Fq "assets/runtime/wine11/wine11-runtime.tzst"; then
+            echo "ERROR: Wine 11 archive was unexpectedly embedded in the APK"
+            exit 1
+          fi
+          if unzip -l "$APK" | grep -Fq "assets/runtime/wine11/manifest.json"; then
+            echo "ERROR: Wine 11 runtime manifest was unexpectedly embedded in APK assets"
+            exit 1
+          fi
+          test -f app/src/main/java/com/winlator/core/Wine11RuntimeImporter.java
+          grep -q "Wine11RuntimeImporter.importPackageAsync" app/src/main/java/com/winlator/SettingsFragment.java
+          echo "Verified manual Wine 11 import code and no embedded runtime payload."
           ls -lh "$APK"
 
-      - name: Upload Wine 11 runtime bundle and manifest
+      - name: Upload separate Wine 11 manual-import package
         uses: actions/upload-artifact@v4
         with:
-          name: wine11-runtime-11.0-box64
-          path: |
-            runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst
-            runtime-bundle/assets/runtime/wine11/manifest.json
+          name: wine11-runtime-manual-import
+          path: runtime-bundle/dist/wine11-runtime-import.zip
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Winlator debug APK with bundled Wine 11
+      - name: Upload Winlator debug APK without Wine 11 payload
         uses: actions/upload-artifact@v4
         with:
-          name: winlator-nativelike-wine11-debug
+          name: winlator-nativelike-wine11-manual-import-debug
           path: upstream/winlator/app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
