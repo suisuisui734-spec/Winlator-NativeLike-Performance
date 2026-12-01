@@ -60,7 +60,10 @@ public final class Wine11RuntimeImporter {
         Context appContext = context.getApplicationContext();
         Executors.newSingleThreadExecutor().execute(() -> {
             File archiveFile = new File(appContext.getCacheDir(), "wine11-runtime-import.tzst");
-            File stagingDir = new File(RootFS.find(appContext).getInstalledWineDir(), ".wine11-import-staging");
+            File installedWineDir = RootFS.find(appContext).getInstalledWineDir();
+            // Keep the staging runtime inside WineInstaller's preinstall area so
+            // its existing success and failure cleanup also owns this directory.
+            File stagingDir = new File(new File(installedWineDir, "preinstall"), "wine11-import-staging");
             try {
                 RootFS rootFS = RootFS.find(appContext);
                 if (!rootFS.isValid()) throw new IOException("Winlator system files are not installed");
