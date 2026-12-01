@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "runtime_id": "wine-11-arm64-host-x86_64-guest",
+  "version_prefix": "11.",
+  "host_abi": "arm64-v8a",
+  "guest_architectures": ["x86_64", "i386"],
+  "compression": "zstd",
+  "archive": "runtime/wine11/wine11-runtime.tzst",
+  "sha256": "REPLACE_WITH_64_HEX_DIGEST",
+  "bundle_state": "payload-not-included",
+  "archive_layout": "Wine runtime root must contain bin/, lib/, and the host-side ARM64 Wine executables directly at the archive root.",
+  "notes": [
+    "Do not change bundle_state to ready until the archive is present and SHA-256 matches.",
+    "The runtime must be built for Android/Linux ARM64 host ABI with x86 and x86_64 Windows guest support.",
+    "The installer detects the actual Wine version using Winlator's WineInstaller before prefix generation.",
+    "Prefix generation and container-pattern creation are delegated to upstream WineInstaller.generateWineprefix()."
+  ]
+}
