@@ -31,13 +31,19 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+      - name: Restore cached Wine 11 runtime
+        id: wine-cache
+        uses: actions/cache/restore@v4
         with:
-          distribution: temurin
-          java-version: "17"
+          path: |
+            runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst
+            runtime-bundle/assets/runtime/wine11/manifest.json
+          key: wine11-runtime-${{ runner.os }}-${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
+          restore-keys: |
+            wine11-runtime-${{ runner.os }}-
 
       - name: Install Wine 11 build dependencies
+        if: steps.wine-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -53,6 +59,7 @@ jobs:
             libxml2-dev libsdl2-dev
 
       - name: Build pinned Wine 11.0 x86-64 runtime for Box64
+        if: steps.wine-cache.outputs.cache-hit != 'true'
         run: bash scripts/build-wine11-runtime.sh
 
       - name: Validate ready runtime bundle
@@ -60,6 +67,15 @@ jobs:
           python3 scripts/validate-runtime-manifest.py
           python3 scripts/validate-runtime-manifest.py \
             --require-ready runtime-bundle/assets/runtime/wine11/manifest.json
+
+      - name: Cache validated Wine 11 runtime
+        if: steps.wine-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst
+            runtime-bundle/assets/runtime/wine11/manifest.json
+          key: wine11-runtime-${{ runner.os }}-${{ hashFiles('scripts/build-wine11-runtime.sh', 'scripts/prepare-wine11-manifest.py') }}
 
       - name: Locate Android SDK
         shell: bash
