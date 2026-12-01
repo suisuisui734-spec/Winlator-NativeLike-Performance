@@ -363,6 +363,9 @@ s = replace_once(s, """            if (!isGenerateWineprefix()) {
                 changeWineAudioDriver();
             }""",
     "Bionic uses system GLES without extracting glibc graphics payloads")
+s = replace_once(s, "    protected void onDestroy() {\n        winHandler.stop();",
+    "    protected void onDestroy() {\n        RootFS.setActiveVariant(false);\n        winHandler.stop();",
+    "Reset Bionic active root on activity destroy")
 s = replace_once(s, """    private void setupWineSystemFiles() {
         String appVersion = String.valueOf(AppUtils.getVersionCode(this));""",
     """    private void setupWineSystemFiles() {
@@ -575,6 +578,7 @@ detail = replace_once(detail,
         final Spinner sFexCorePreset = view.findViewById(R.id.SFexCorePreset);
         ArrayList<String> fexPresets = new ArrayList<>(Arrays.asList("STABILITY", "COMPATIBILITY", "INTERMEDIATE", "PERFORMANCE", "EXTREME"));
         sFexCorePreset.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, fexPresets));
+        AppUtils.setSpinnerSelectionFromValue(sFexCorePreset, "INTERMEDIATE");
 
         if (isEditMode()) {
             sContainerVariant.setSelection(container.isBionic() ? 1 : 0);
