@@ -4,7 +4,7 @@
 
 The app keeps the Wine manager supplied by the pinned official Winlator source. In release builds it is reachable from Settings → Advanced → Show optional Wine Runtime Manager and remains collapsed until requested.
 
-The manager contains an online catalogue and a local import path. The online catalogue is fetched from the community-maintained Winlator Contents index at runtime and lists compatible Wine and Proton release assets. At the time the integration was checked, the index contained 26 Wine/Proton packages matching this project's x86-64 filter; the live count changes as upstream publishes or removes entries. The manager excludes ARM64EC, ARM64, AArch64, and Bionic-host variants because this app's runtime path is Linux x86-64 Wine through Box64.
+The manager contains an online catalogue and a local import path. The online catalogue is fetched from the community-maintained Winlator Contents index at runtime and lists compatible Wine and Proton release assets. At the time the integration was checked, the index contained 18 Wine/Proton packages matching this project's x86-64 and non-Bionic filter; the live count changes as upstream publishes or removes entries. The manager excludes ARM64EC, ARM64, AArch64, and Bionic-layer variants because this app's runtime path is Linux x86-64 Wine through Box64.
 
 For online packages, the manager resolves the GitHub release asset, requires the release-published SHA-256 digest, downloads the package only after user confirmation, verifies the digest, extracts it, and asks Box64 to run the candidate Wine executable. A failed digest or failed Wine-version probe prevents the package being installed as a container runtime.
 
