@@ -603,8 +603,8 @@ detail = replace_once(detail, "import com.winlator.core.AppUtils;\n",
     "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\nimport com.winlator.container.DXWrappers;\n",
     "Container detail Bionic import")
 detail = replace_once(detail, "import android.widget.TextView;\n",
-    "import android.widget.TextView;\nimport android.widget.Toast;\n",
-    "Container detail Toast")
+    "import android.app.ProgressDialog;\nimport android.widget.TextView;\nimport android.widget.Toast;\n",
+    "Container detail progress dialog")
 detail = replace_once(detail,
     """        final Spinner sWineVersion = view.findViewById(R.id.SWineVersion);
         if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);
@@ -659,12 +659,26 @@ detail = replace_once(detail,
                     sContainerVariant.setSelection(0);
                     if (bionicSetupPending[0]) return;
                     bionicSetupPending[0] = true;
-                    Toast.makeText(context,
-                            "Installing embedded Bionic runtime from this APK. Internet is not required.",
-                            Toast.LENGTH_LONG).show();
+                    ProgressDialog setupDialog = new ProgressDialog(context);
+                    setupDialog.setTitle("Preparing embedded Bionic runtime");
+                    setupDialog.setMessage("Copying runtime archives from the APK...");
+                    setupDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+                    setupDialog.setIndeterminate(true);
+                    setupDialog.setCancelable(false);
+                    setupDialog.show();
                     BionicRuntimeSetupManager.setupBundledComponentsAsync(context,
-                        (component, completedBytes, totalBytes) -> { },
+                        (component, completedBytes, totalBytes) -> {
+                            if (!setupDialog.isShowing()) return;
+                            setupDialog.setMessage(component);
+                            if (totalBytes > 0L) {
+                                setupDialog.setIndeterminate(false);
+                                setupDialog.setMax(100);
+                                setupDialog.setProgress((int) Math.min(100L,
+                                        (completedBytes * 100L) / totalBytes));
+                            }
+                        },
                         (success, message) -> {
+                            if (setupDialog.isShowing()) setupDialog.dismiss();
                             bionicSetupPending[0] = false;
                             if (!success) {
                                 Toast.makeText(context, "Embedded runtime setup failed: " + message,
