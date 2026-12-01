@@ -12,7 +12,7 @@ permissions:
 jobs:
   build-debug:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - name: Checkout project and recursive upstream submodules
         uses: actions/checkout@v4
@@ -54,6 +54,7 @@ jobs:
           test -f scripts/integrate-multi-runtime.py
           test -f scripts/integrate-extreme-presets.py
           test -f scripts/integrate-bionic-runtime.py
+          test -f scripts/prepare-bionic-apk-assets.py
           ! test -f scripts/integrate-manual-wine11.py
           ! test -f scripts/build-wine11-runtime.sh
 
