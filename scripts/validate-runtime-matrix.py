@@ -55,6 +55,9 @@ def validate(matrix: dict, profiles: dict) -> list[str]:
         errors.append("ARM64EC mode must use FEXCore")
     if translator.get("version") != "2611":
         errors.append("FEXCore version must be pinned to the validated catalog candidate 2611")
+    fex_presets = translator.get("presets", [])
+    if not all(value in fex_presets for value in ("STABILITY", "COMPATIBILITY", "INTERMEDIATE", "PERFORMANCE", "EXTREME")):
+        errors.append("FEXCore preset list must match the real upstream preset IDs")
     if "fexcore-runtime-and-config" not in arm.get("required_runtime_features", []):
         errors.append("ARM64EC mode must require the FEXCore runtime and per-container configuration")
 
@@ -76,6 +79,11 @@ def validate(matrix: dict, profiles: dict) -> list[str]:
         errors.append("Box64 compatibility mode must use the Linux x86_64 glibc ABI")
     if x64.get("translator", {}).get("name") != "Box64":
         errors.append("x86_64 compatibility mode must use Box64")
+    box64_presets = x64.get("translator", {}).get("presets", [])
+    if not all(value in box64_presets for value in ("STABILITY", "CONSERVATIVE", "INTERMEDIATE", "PERFORMANCE", "EXTREME")):
+        errors.append("Box64 preset list must include the actual upstream IDs and integrated EXTREME")
+    if x64.get("translator", {}).get("default_preset") != "INTERMEDIATE":
+        errors.append("Box64 default preset must remain the project's balanced INTERMEDIATE profile")
     if x64.get("fexcore_allowed") is not False:
         errors.append("FEXCore ARM64EC assets must not be selected for glibc/Box64 containers")
 
