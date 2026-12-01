@@ -1,3 +1,5 @@
+> Scope: this document describes only the existing glibc + x86_64 + Box64 compatibility path. It does not install or launch Bionic ARM64EC Proton packages. Do not remove its ARM64EC/Bionic filters until the separate Bionic/FEXCore importer, prefix-generation and launcher path is implemented.
+
 # Optional multi-runtime Wine management
 
 ## Runtime manager
