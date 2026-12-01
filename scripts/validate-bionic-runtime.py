@@ -22,7 +22,7 @@ checks = {
     "automatic runtime setup manager exists": "setupRequiredComponentsAsync" in text["setup"],
     "automatic setup uses HTTPS only": '"https".equalsIgnoreCase(sourceUrl.getProtocol())' in text["setup"],
     "Bionic ImageFS uses primary and fallback HTTPS endpoints": "downloads.gamenative.app/imagefs_bionic.txz" in text["setup"] and "r2.dev/imagefs_bionic.txz" in text["setup"],
-    "Proton download is pinned by size and SHA-256": "PROTON_SIZE = 119463787L" in text["setup"] and "c968d9c66c2923ad9761f6f" in text["setup"],
+    "Proton download is pinned by size and SHA-256": "PROTON_SIZE = 119463787L" in text["setup"] and "c968d9c66c2923ad9761f6bf" in text["setup"],
     "FEXCore download is pinned by size and SHA-256": "FEXCORE_SIZE = 1105496L" in text["setup"] and "fecfa1e86341185a91d6830371fcbc9" in text["setup"],
     "setup verifies downloads before installing": "SHA-256 verification failed" in text["setup"] and "awaitImport" in text["setup"],
     "downloader can resume partial HTTPS downloads": '"Range"' in text["setup"] and "HTTP_PARTIAL" in text["setup"] and "Content-Range" in text["setup"],
