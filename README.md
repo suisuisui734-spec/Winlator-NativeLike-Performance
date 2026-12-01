@@ -7,8 +7,10 @@ An Android-only Winlator customization based on the pinned official Winlator sou
 This project uses a **multi-runtime Wine model**, not tied to one fixed Wine release.
 
 - The built-in Winlator Wine runtime remains available as the default fallback.
-- The optional Wine Runtime Manager can import and remove additional compatible Wine runtimes.
-- Manual runtime import accepts tar archives compressed with XZ (`.tar.xz`) or Zstandard (`.tar.zst` / `.tzst`).
+- The optional Wine Runtime Manager includes an online Wine/Proton catalogue and a local manual-import option.
+- The online catalogue is fetched at runtime from a community-maintained index; compatible release packages are downloaded only when selected.
+- Online packages must provide a GitHub-published SHA-256 digest, pass archive extraction and a Box64 Wine-version probe, and then complete Winlator's normal prefix-generation flow.
+- Local manual runtime import accepts tar archives compressed with XZ (`.tar.xz`) or Zstandard (`.tar.zst` / `.tzst`).
 - Every successfully installed runtime detected by the manager is listed in the Wine Version selector when creating a container.
 - Each new container stores its own Wine runtime identifier and uses the corresponding container-prefix pattern.
 - Existing containers retain their saved runtime. Their runtime selector remains locked during editing to avoid changing the Wine executable underneath an existing prefix without a migration.
@@ -20,10 +22,11 @@ The target is arm64-v8a Android using Box64 to run compatible Linux x86-64 Wine 
 The Wine Runtime Manager is optional and collapsed by default. Open Settings → Advanced → **Show optional Wine Runtime Manager** to reveal it.
 
 From there users can:
-1. Import a compatible Wine runtime archive from device storage.
-2. Let Winlator inspect the runtime's Wine version.
-3. Generate its Wine prefix and container-pattern archive through the existing Winlator installer flow.
-4. Remove an additional runtime only when no container is using it.
+1. Browse the online Wine/Proton catalogue, or import a compatible runtime archive from device storage.
+2. Select a package and confirm its download; the app verifies its published SHA-256 before extraction.
+3. Let Box64 test the package's Wine executable and detect its actual Wine version.
+4. Generate its Wine prefix and a package-specific container-pattern archive through the existing Winlator installer flow.
+5. Remove an additional runtime only when no container is using it.
 
 The manager is not required to create or run containers. The built-in runtime continues to work when no extra runtime is installed.
 
@@ -37,7 +40,8 @@ The container settings and execution flow remain based on the official Winlator 
 
 ## Compatibility and limitations
 
-- The runtime manager accepts XZ- or Zstandard-compressed tar archives. A ZIP containing an arbitrary installer is not a Wine runtime archive and is not accepted by this importer.
+- The online source is a community catalogue, not an official Wine/Valve/Winlator service. Its contents can change independently of the APK.
+- The runtime manager accepts compatible XZ- or Zstandard-compressed Wine tar archives (including WCP release packages). A ZIP containing an arbitrary installer is not a Wine runtime archive and is not accepted.
 - The archive must contain a recognizable Wine installation with a `bin/wine` executable and required runtime files. The version probe must succeed through Box64.
 - The runtime must be compatible with the app's RootFS and Box64 environment. A runtime downloaded for another host ABI or execution layer may fail validation or launch.
 - Different Wine builds reporting the same Wine version may collide in Winlator's current version-based installation identifier. Such variants need distinct runtime identifiers before they can safely coexist.
