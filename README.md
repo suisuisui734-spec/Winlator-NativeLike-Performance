@@ -44,7 +44,7 @@ The container settings and execution flow remain based on the official Winlator 
 - The runtime manager accepts compatible XZ- or Zstandard-compressed Wine tar archives (including WCP release packages). A ZIP containing an arbitrary installer is not a Wine runtime archive and is not accepted.
 - The archive must contain a recognizable Wine installation with a `bin/wine` executable and required runtime files. The version probe must succeed through Box64.
 - The runtime must be compatible with the app's RootFS and Box64 environment. A runtime downloaded for another host ABI or execution layer may fail validation or launch.
-- Different Wine builds reporting the same Wine version may collide in Winlator's current version-based installation identifier. Such variants need distinct runtime identifiers before they can safely coexist.
+- Online catalogue variants receive separate runtime IDs and matching prefix-pattern filenames, even when they report the same Wine version.
 - Changing runtime for an existing container is intentionally not enabled because its prefix and version-specific container pattern were created for the selected runtime.
 - Successful CI compilation does not prove that every third-party runtime starts correctly. Device testing is required.
 
