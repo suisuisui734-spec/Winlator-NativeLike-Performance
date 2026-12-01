@@ -2,6 +2,18 @@ name: Wine 11 runtime and Winlator APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/wine11-runtime.yml"
+      - "scripts/build-wine11-runtime.sh"
+      - "scripts/prepare-upstream.sh"
+      - "scripts/integrate-bundled-wine11.py"
+      - "scripts/prepare-wine11-manifest.py"
+      - "scripts/validate-runtime-manifest.py"
+      - "runtime-bundle/**"
+      - "patches/**"
 
 permissions:
   contents: read
@@ -78,6 +90,16 @@ jobs:
           ./gradlew --no-daemon --stacktrace --max-workers=2 \
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" \
             assembleDebug
+
+      - name: Verify Wine 11 payload is embedded in APK
+        working-directory: upstream/winlator/app
+        run: |
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          unzip -l "$APK" | grep -F "assets/runtime/wine11/wine11-runtime.tzst"
+          unzip -l "$APK" | grep -F "assets/runtime/wine11/manifest.json"
+          echo "Verified bundled Wine 11 assets in $APK"
+          ls -lh "$APK"
 
       - name: Upload Wine 11 runtime bundle and manifest
         uses: actions/upload-artifact@v4
