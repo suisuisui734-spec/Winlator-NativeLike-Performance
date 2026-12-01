@@ -88,14 +88,20 @@ public final class OnlineWineRuntimeManager {
                 String versionName = entry.optString("verName", "").trim();
                 String remoteUrl = entry.optString("remoteUrl", "").trim();
                 String lower = versionName.toLowerCase(Locale.ROOT);
+                String lowerUrl = remoteUrl.toLowerCase(Locale.ROOT);
 
-                // This app runs Linux x86-64 Wine through Box64. Do not offer
-                // ARM64EC/FEX, Bionic-host, or unrelated architecture packages.
+                // This app uses the official Winlator RootFS and runs Linux
+                // x86-64 Wine through Box64. Do not mix in ARM64EC/FEX packages
+                // or packages published specifically for Winlator-Bionic.
                 boolean x86_64 = lower.contains("x86_64")
                         || lower.contains("x86-64")
                         || lower.contains("_ref");
-                if (!x86_64 || lower.contains("arm64ec") || lower.contains("arm64")
-                        || lower.contains("aarch64") || lower.contains("bionic")) {
+                boolean bionicPackage = lower.contains("bionic")
+                        || lowerUrl.contains("/bionic-layers-")
+                        || lowerUrl.contains("/box64-bionic/")
+                        || lowerUrl.contains("/bionic/");
+                if (!x86_64 || bionicPackage || lower.contains("arm64ec")
+                        || lower.contains("arm64") || lower.contains("aarch64")) {
                     continue;
                 }
 
