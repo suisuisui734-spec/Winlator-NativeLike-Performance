@@ -14,7 +14,7 @@
         "FEX_X87REDUCEDPRECISION": "1",
         "FEX_MULTIBLOCK": "1"
       },
-      "notes": "Keep TSO enabled for compatibility. Additional toggles should be exposed only when the installed FEXCore build supports them."
+      "notes": "Maps Balanced to the upstream FEXCore INTERMEDIATE preset ID; TSO remains enabled."
     },
     "fexcore-extreme": {
       "translator": "FEXCore",
@@ -38,9 +38,10 @@
     "box64-balanced": {
       "translator": "Box64",
       "container_variant": "glibc",
-      "preset_id": "BALANCED",
+      "preset_id": "INTERMEDIATE",
       "default": true,
-      "settings_source": "upstream-Box64-preset-manager"
+      "settings_source": "upstream-Box64-preset-manager",
+      "notes": "Maps Balanced to the upstream INTERMEDIATE preset ID."
     },
     "box64-extreme": {
       "translator": "Box64",
