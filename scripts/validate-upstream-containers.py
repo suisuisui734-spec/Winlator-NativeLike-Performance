@@ -27,6 +27,9 @@ checks = {
     "container UI invokes creation": "createContainerAsync" in detail,
     "plus action shows RootFS-not-ready feedback": "System files are not ready. Starting setup again." in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
     "plus action can restart stock RootFS installer": "RootFSInstaller.installIfNeeded(activity)" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
+    "container list refreshes on return": "public void onResume()" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8") and "manager = new ContainerManager(getContext())" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
+    "empty-state is hidden when containers exist": "emptyTextView.setVisibility(containers.isEmpty() ? View.VISIBLE : View.GONE)" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
+    "create failure is surfaced to the user": "Container creation failed. Check RootFS setup and available storage." in detail,
     "container session activates selected container": "activateContainer" in xserver or "activateContainer" in manager,
     "container session launches Wine environment": "wine" in xserver.lower(),
 }
