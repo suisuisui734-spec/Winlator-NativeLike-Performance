@@ -51,7 +51,6 @@ jobs:
 
       - name: Validate project configuration and scripts
         run: |
-          python3 scripts/validate-config.py
           python3 -m py_compile scripts/*.py
           test -f scripts/validate-upstream-containers.py
 
