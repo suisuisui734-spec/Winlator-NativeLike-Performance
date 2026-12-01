@@ -127,7 +127,17 @@ public final class Wine11RuntimeImporter {
                 WineInstaller.findWineVersionAsync(context, runtimeStagingDir, wineInfo -> {
                     IMPORTING.set(false);
                     if (wineInfo == null) {
-                        setLastError("The package was extracted, but Winlator could not run 'wine --version' through Box64. The runtime launch or its Linux dependencies need investigation.");
+                        int exitCode = WineInstaller.getLastWineVersionProbeExitCode();
+                        String probeOutput = WineInstaller.getLastWineVersionProbeOutput();
+                        if (probeOutput == null || probeOutput.trim().isEmpty()) {
+                            probeOutput = "Box64 produced no captured stdout/stderr. Check Logcat tag Wine11RuntimeImport and Box64.";
+                        }
+                        else {
+                            probeOutput = probeOutput.trim();
+                            if (probeOutput.length() > 1800) probeOutput = probeOutput.substring(probeOutput.length() - 1800);
+                        }
+                        setLastError("Wine 11 was extracted, but Box64 could not detect its version (exit="
+                                + exitCode + "). Check Wine 11 library paths/dependencies. Box64 output: " + probeOutput);
                         FileUtils.delete(runtimeStagingDir);
                         deliver(callback, null);
                         return;
