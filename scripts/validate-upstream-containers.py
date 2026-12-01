@@ -29,7 +29,10 @@ checks = {
     "plus action can restart stock RootFS installer": "RootFSInstaller.installIfNeeded(activity)" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
     "container list refreshes on return": "public void onResume()" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8") and "manager = new ContainerManager(getContext())" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
     "empty-state is hidden when containers exist": "emptyTextView.setVisibility(containers.isEmpty() ? View.VISIBLE : View.GONE)" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
-    "create failure is surfaced to the user": "Container creation failed. Check RootFS setup and available storage." in detail,
+    "ContainerManager provides a specific creation error": "getLastCreateError()" in manager and "lastCreateError = \"The selected Wine container pattern could not be extracted." in manager,
+    "container editor displays the manager error": "manager.getLastCreateError()" in detail,
+    "ContainersFragment imports the stock RootFS installer": "import com.winlator.xenvironment.RootFSInstaller;" in (APP / "ContainersFragment.java").read_text(encoding="utf-8"),
+    "RootFS installation requests are deduplicated": "installInProgress" in rootfs and "if (installInProgress) return;" in rootfs,
     "container session activates selected container": "activateContainer" in xserver or "activateContainer" in manager,
     "container session launches Wine environment": "wine" in xserver.lower(),
 }
