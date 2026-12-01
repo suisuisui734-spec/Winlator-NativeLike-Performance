@@ -1,6 +1,11 @@
 diff --git a/app/src/main/java/com/winlator/box64/Box64Preset.java b/app/src/main/java/com/winlator/box64/Box64Preset.java
 --- a/app/src/main/java/com/winlator/box64/Box64Preset.java
 +++ b/app/src/main/java/com/winlator/box64/Box64Preset.java
-@@ -11 +11 @@ public class Box64Preset {
+@@ -8,6 +8,6 @@ public class Box64Preset {
+     public static final String INTERMEDIATE = "INTERMEDIATE";
+     public static final String PERFORMANCE = "PERFORMANCE";
+     public static final String CUSTOM = "CUSTOM";
 -    public static final String DEFAULT = PERFORMANCE;
 +    public static final String DEFAULT = INTERMEDIATE;
+     public final String id;
+     public final String name;
