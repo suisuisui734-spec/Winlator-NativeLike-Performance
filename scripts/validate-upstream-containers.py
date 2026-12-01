@@ -25,7 +25,7 @@ checks = {
     "container config is saved": "saveData()" in manager,
     "RootFS installer remains enabled": "installIfNeeded" in rootfs or "install" in rootfs,
     "container UI invokes creation": "createContainerAsync" in detail,
-    "plus action shows RootFS-not-ready feedback": "System files are not ready. Starting setup again." in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
+    "plus action shows RootFS-not-ready feedback": "System files are missing or incomplete. Setup will retry." in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
     "plus action can restart stock RootFS installer": "RootFSInstaller.installIfNeeded(activity)" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
     "container list refreshes on return": "public void onResume()" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8") and "manager = new ContainerManager(getContext())" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
     "empty-state is hidden when containers exist": "emptyTextView.setVisibility(containers.isEmpty() ? View.VISIBLE : View.GONE)" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
