@@ -1,0 +1,105 @@
+name: Wine 11 runtime and Winlator APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/wine11-runtime.yml"
+      - "scripts/build-wine11-runtime.sh"
+      - "scripts/prepare-wine11-manifest.py"
+      - "scripts/validate-runtime-manifest.py"
+      - "runtime-bundle/assets/runtime/wine11/manifest.json"
+      - "runtime-bundle/src/com/winlator/core/BundledWineRuntimeInstaller.java"
+      - "scripts/integrate-bundled-wine11.py"
+
+permissions:
+  contents: read
+
+jobs:
+  build-wine11-and-apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      WINE11_JOBS: "2"
+    steps:
+      - name: Checkout project and pinned recursive Winlator submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Wine 11 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git flex bison pkg-config gettext python3 zstd file binutils \
+            gcc-mingw-w64 g++-mingw-w64 \
+            libasound2-dev libdbus-1-dev libfontconfig1-dev libfreetype6-dev \
+            libgnutls28-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            liblcms2-dev libldap2-dev libmpg123-dev libopenal-dev libpcap0.8-dev \
+            libpulse-dev libtiff-dev libudev-dev libunwind-dev libusb-1.0-0-dev \
+            libvulkan-dev libx11-dev libxcomposite-dev libxcursor-dev libxdamage-dev \
+            libxext-dev libxfixes-dev libxi-dev libxinerama-dev libxrandr-dev \
+            libxrender-dev libxshmfence-dev libxxf86vm-dev libxkbcommon-dev \
+            libxml2-dev libsdl2-dev
+
+      - name: Build pinned Wine 11.0 x86-64 runtime for Box64
+        run: bash scripts/build-wine11-runtime.sh
+
+      - name: Validate ready runtime bundle
+        run: |
+          python3 scripts/validate-runtime-manifest.py
+          python3 scripts/validate-runtime-manifest.py \
+            --require-ready runtime-bundle/assets/runtime/wine11/manifest.json
+
+      - name: Locate Android SDK
+        shell: bash
+        run: |
+          SDK_ROOT="\${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --licenses || true
+
+      - name: Install pinned Android build tools
+        run: |
+          sdkmanager --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;24.0.8215888" \
+            "cmake;3.22.1"
+
+      - name: Apply project patches and bundled runtime integration
+        run: bash scripts/prepare-upstream.sh
+
+      - name: Build debug APK with Wine 11 bundled
+        working-directory: upstream/winlator/app
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Upload Wine 11 runtime bundle and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: wine11-runtime-11.0-box64
+          path: |
+            runtime-bundle/assets/runtime/wine11/wine11-runtime.tzst
+            runtime-bundle/assets/runtime/wine11/manifest.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Winlator debug APK with bundled Wine 11
+        uses: actions/upload-artifact@v4
+        with:
+          name: winlator-nativelike-wine11-debug
+          path: upstream/winlator/app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
