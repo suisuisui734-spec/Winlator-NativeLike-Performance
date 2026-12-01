@@ -60,13 +60,13 @@ public final class BundledWineRuntimeInstaller {
 
         final String assetPath = manifest.optString("archive", "");
         final String expectedSha256 = manifest.optString("sha256", "").toLowerCase();
-        final String versionPrefix = manifest.optString("version_prefix", "11.");
+        final String runtimeVersion = manifest.optString("runtime_version", "11.0");
 
         final SharedPreferences preferences = activity.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE);
         final String state = preferences.getString(STATE_KEY, "");
         final String previousHash = preferences.getString(HASH_KEY, "");
 
-        if (hasInstalledWine11(activity)) {
+        if (hasInstalledWineVersion(activity, runtimeVersion)) {
             preferences.edit().putString(STATE_KEY, STATE_DONE).putString(HASH_KEY, expectedSha256).apply();
             return;
         }
@@ -106,7 +106,7 @@ public final class BundledWineRuntimeInstaller {
 
                 // Reuse Winlator's own version detection and execution environment.
                 WineInstaller.findWineVersionAsync(activity, stagingDir, wineInfo -> {
-                    if (!isWine11(wineInfo, versionPrefix)) {
+                    if (!isTargetWineVersion(wineInfo, runtimeVersion)) {
                         FileUtils.delete(stagingDir);
                         preferences.edit().putString(STATE_KEY, STATE_FAILED).apply();
                         Log.e(TAG, "Bundled runtime did not identify itself as Wine 11.");
@@ -172,12 +172,33 @@ public final class BundledWineRuntimeInstaller {
         String asset = manifest.optString("archive", "");
         String hash = manifest.optString("sha256", "");
         String compression = manifest.optString("compression", "");
+        String hostAbi = manifest.optString("host_abi", "");
+        String deviceAbi = manifest.optString("device_abi", "");
+        String executionLayer = manifest.optString("execution_layer", "");
+        String runtimeVersion = manifest.optString("runtime_version", "");
+        org.json.JSONArray guests = manifest.optJSONArray("guest_architectures");
+        boolean hasX86_64 = false;
+        boolean hasI386 = false;
+        boolean hasArm64ec = false;
+        if (guests != null) {
+            for (int i = 0; i < guests.length(); i++) {
+                String guest = guests.optString(i, "");
+                if ("x86_64".equals(guest)) hasX86_64 = true;
+                else if ("i386".equals(guest)) hasI386 = true;
+                else if ("arm64ec".equalsIgnoreCase(guest)) hasArm64ec = true;
+            }
+        }
         return "ready".equals(state)
                 && "zstd".equalsIgnoreCase(compression)
                 && asset.startsWith(ASSET_PREFIX)
                 && asset.endsWith(".tzst")
                 && !asset.contains("..")
-                && hash.matches("(?i)[0-9a-f]{64}");
+                && hash.matches("(?i)[0-9a-f]{64}")
+                && "x86_64-linux-gnu".equals(hostAbi)
+                && "arm64-v8a".equals(deviceAbi)
+                && "box64".equalsIgnoreCase(executionLayer)
+                && "11.0".equals(runtimeVersion)
+                && hasX86_64 && hasI386 && !hasArm64ec;
     }
 
     private static boolean copyAssetAndVerify(Context context, String assetPath, File destination, String expectedHash) {
@@ -223,18 +244,19 @@ public final class BundledWineRuntimeInstaller {
         return result.toString();
     }
 
-    private static boolean isWine11(WineInfo wineInfo, String versionPrefix) {
-        if (wineInfo == null || wineInfo == WineInfo.MAIN_WINE_INFO) return false;
-        String prefix = versionPrefix != null && !versionPrefix.isEmpty() ? versionPrefix : "11.";
-        return wineInfo.version.equals("11") || wineInfo.version.startsWith(prefix);
+    private static boolean isTargetWineVersion(WineInfo wineInfo, String runtimeVersion) {
+        return wineInfo != null
+                && wineInfo != WineInfo.MAIN_WINE_INFO
+                && runtimeVersion != null
+                && runtimeVersion.equals(wineInfo.fullVersion());
     }
 
-    private static boolean hasInstalledWine11(Context context) {
+    private static boolean hasInstalledWineVersion(Context context, String runtimeVersion) {
         RootFS rootFS = RootFS.find(context);
         File installedWineDir = rootFS.getInstalledWineDir();
         ArrayList<WineInfo> wineInfos = WineInstaller.getInstalledWineInfos(context);
         for (WineInfo wineInfo : wineInfos) {
-            if (!isWine11(wineInfo, "11.")) continue;
+            if (!isTargetWineVersion(wineInfo, runtimeVersion)) continue;
             File runtimeDir = new File(installedWineDir, wineInfo.identifier());
             File patternFile = new File(installedWineDir, "container-pattern-" + wineInfo.fullVersion() + ".tzst");
             if (runtimeDir.isDirectory() && patternFile.isFile()) return true;
