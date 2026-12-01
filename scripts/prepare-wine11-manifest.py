@@ -9,7 +9,7 @@ from pathlib import Path
 
 WINE_VERSION = "11.0"
 WINE_COMMIT = "db11d0fe6a169c457e23d007e20404643d067aa8"
-REQUIRED_FILES = ("bin/wine",)
+REQUIRED_FILES = ("bin/wine", "lib/wine/x86_64-unix/ntdll.so")
 REQUIRED_DIRS = (
     "lib/wine/x86_64-windows",
     "lib/wine/i386-windows",
