@@ -33,6 +33,7 @@ The Wine host binary is therefore not an ARM64/Bionic Android executable. Buildi
 - The installer verifies archive SHA-256 and ABI metadata, detects the exact Wine version using upstream WineInstaller, then starts the existing XServerDisplayActivity prefix-generation flow.
 - Upstream WineInstaller.generateWineprefix() remains the authority for generating prefixes and version-specific container-pattern archives.
 - Wine 11 appears in Winlator's existing installed-Wine list and per-container Wine selector once the runtime is successfully installed.
+- New containers automatically preselect exact Wine 11.0 when it is installed; existing containers retain their saved Wine version. Runtime installation and prefix-pattern generation happen once at RootFS readiness, before individual containers are created, rather than reinstalling Wine separately into every container.
 - scripts/build-wine11-runtime.sh and .github/workflows/wine11-runtime.yml build the pinned Wine source, validate the x86-64 ELF/package layout, activate the manifest with its real digest, and build an APK with the runtime embedded.
 
 ## Current status and limitations
