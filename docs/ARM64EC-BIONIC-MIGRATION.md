@@ -71,4 +71,14 @@ A passing source build or CI manifest check does not prove container startup, gr
 
 ## Current migration status
 
-This branch now includes the architecture contract, component selection rules, compatibility validator, and a functioning Box64 EXTREME preset integration for the existing glibc path. **The Bionic launcher, ImageFS provisioning, ARM64EC prefix flow and per-container UI/dispatch are not yet integrated into the pinned Android app.** Until those source changes and device tests pass, the APK must continue to present the existing glibc + Box64 mode only. This explicit gate prevents a fake Proton ARM64EC option from being shipped.
+Source integration has now been added to the pinned official Winlator app on this draft branch:
+
+- Separate Bionic ImageFS root and persistent per-container variant fields; old containers default to glibc.
+- Manual import of Bionic ImageFS, Proton ARM64EC WCP, and FEXCore WCP into app-private storage. Packages are kept out of the APK.
+- Runtime package validation, prefix-pack extraction, FEXCore DLL staging, per-container FEXCore configuration, and a direct ARM64EC launcher that does not invoke Box64.
+- New-container UI selects the runtime/variant only after the required components are imported; existing containers cannot be converted by changing a spinner.
+- Bionic container setup uses the official Winlator container-pattern files for WinHandler/WFM, then the selected Proton prefix pack.
+- Bionic graphics is restricted to WineD3D/OpenGL through the Android system GLES path. DXVK/VKD3D, Zink, VirGL and Vulkan are not exposed because a complete physical-device feature probe has not been implemented.
+- Box64 Extreme remains a separate glibc/x86_64 profile.
+
+**Current status: source integration is in progress and CI has not yet passed on the latest commit.** The migration remains draft. A successful compile is still not proof that Bionic ImageFS, Proton ARM64EC, FEXCore, audio/input, or game launch works on the physical target device. See [Manual ARM64EC/Bionic import](ARM64EC-BIONIC-IMPORT.md) for component format and acceptance tests.
