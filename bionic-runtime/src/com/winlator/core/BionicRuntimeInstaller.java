@@ -73,6 +73,7 @@ public final class BionicRuntimeInstaller {
                     throw new IOException("Unable to create ImageFS metadata directory");
                 FileUtils.writeString(new File(metadata, ".variant"), "bionic");
                 FileUtils.writeString(new File(metadata, ".rfs_version"), "1");
+                FileUtils.writeString(new File(metadata, ".sha256"), sha256(archive));
                 new File(staging, "home").mkdirs();
                 new File(staging, "tmp").mkdirs();
                 new File(staging, "var/tmp").mkdirs();
@@ -155,8 +156,11 @@ public final class BionicRuntimeInstaller {
                 installManifest.put("sha256", sha256(archive));
                 installManifest.put("sourceFormat", "wcp");
                 FileUtils.writeString(new File(staging, ".winlator-runtime.json"), installManifest.toString());
-                if (!staging.renameTo(destination) && !copyDirectory(staging, destination))
+                boolean installed = staging.renameTo(destination) || copyDirectory(staging, destination);
+                if (!installed) {
+                    FileUtils.delete(destination);
                     throw new IOException("Unable to install Proton runtime");
+                }
                 callback.onComplete(true, runtimeId);
             } catch (Exception e) {
                 Log.e("BionicRuntimeInstaller", "Proton import failed", e);
