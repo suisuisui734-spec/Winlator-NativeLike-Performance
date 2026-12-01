@@ -253,7 +253,7 @@ s = replace_method(s, "    private Container createContainer(JSONObject data)", 
                         && BionicRuntimeInstaller.stageFexCore(context, container.getFexCoreVersion(), containerDir);
                 // First Bionic profile is Mali-safe: system GLES/OpenGL + WineD3D.
                 // Vulkan wrappers remain unavailable until the runtime's Vulkan features are probed.
-                container.setGraphicsDriver(GraphicsDrivers.GLADIO + "," + GraphicsDrivers.GLADIO);
+                container.setGraphicsDriver(GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
                 container.setDXWrapper(DXWrappers.WINED3D);
             } else {
                 boolean mainWine = !data.has("wineVersion") || WineInfo.isMainWineVersion(data.getString("wineVersion"));
@@ -345,6 +345,24 @@ s = replace_once(s, """            String wineVersion = container.getWineVersion
                 if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);
             }""",
     "XServer resolve Bionic runtime")
+s = replace_once(s, """            boolean wineprefixNeedsUpdate = container.getExtra("wineprefixNeedsUpdate").equals("t");
+            if (wineprefixNeedsUpdate) {""",
+    """            boolean wineprefixNeedsUpdate = !container.isBionic()
+                    && container.getExtra("wineprefixNeedsUpdate").equals("t");
+            if (wineprefixNeedsUpdate) {""",
+    "Bionic skips the glibc prefix-update routine")
+s = replace_once(s, """            if (!isGenerateWineprefix()) {
+                setupWineSystemFiles();
+                extractGraphicsDriverFiles();
+                changeWineAudioDriver();
+            }""",
+    """            if (!isGenerateWineprefix()) {
+                setupWineSystemFiles();
+                if (container == null || !container.isBionic()) extractGraphicsDriverFiles();
+                else envVars.put("vblank_mode", "0");
+                changeWineAudioDriver();
+            }""",
+    "Bionic uses system GLES without extracting glibc graphics payloads")
 s = replace_once(s, """    private void setupWineSystemFiles() {
         String appVersion = String.valueOf(AppUtils.getVersionCode(this));""",
     """    private void setupWineSystemFiles() {
@@ -529,7 +547,7 @@ settings_xml_file.write_text(settings_xml, encoding="utf-8")
 detail_file = JAVA / "ContainerDetailFragment.java"
 detail = detail_file.read_text(encoding="utf-8")
 detail = replace_once(detail, "import com.winlator.core.AppUtils;\n",
-    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\n",
+    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.container.DXWrappers;\n",
     "Container detail Bionic import")
 detail = replace_once(detail, "import android.widget.TextView;\n",
     "import android.widget.TextView;\nimport android.widget.Toast;\n",
@@ -593,7 +611,7 @@ detail = replace_once(detail,
 detail = replace_once(detail,
     "                    container.setGraphicsDriver(graphicsDriver);\n",
     """                    if (container.isBionic()) {
-                        container.setGraphicsDriver(GraphicsDrivers.GLADIO + "," + GraphicsDrivers.GLADIO);
+                        container.setGraphicsDriver(GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
                         container.setDXWrapper(DXWrappers.WINED3D);
                         if (sFexCoreVersion.getSelectedItem() != null)
                             container.setFexCoreVersion(sFexCoreVersion.getSelectedItem().toString());
@@ -620,7 +638,7 @@ detail = replace_once(detail,
                         data.put("wineVersion", sProtonRuntime.getSelectedItem().toString());
                         data.put("fexcoreVersion", sFexCoreVersion.getSelectedItem().toString());
                         data.put("fexcorePreset", sFexCorePreset.getSelectedItem().toString());
-                        data.put("graphicsDriver", GraphicsDrivers.GLADIO + "," + GraphicsDrivers.GLADIO);
+                        data.put("graphicsDriver", GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
                         data.put("dxwrapper", DXWrappers.WINED3D);
                     } else {
                         data.put("containerVariant", "glibc");
