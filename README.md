@@ -1,104 +1,71 @@
 # Winlator NativeLike Performance
 
-An Android-focused customization project based on the official Winlator codebase.
+An Android-only Winlator customization based on the pinned official Winlator source.
 
-## Project goals
+## Project direction
 
-- Provide Wine 11.0 as an optional external runtime package that users import manually.
-- Keep the Wine 11 runtime archive out of the APK so the application package does not grow by the runtime payload size.
-- Improve Box64 configuration, frame pacing, compatibility, and sustained stability.
-- Keep conservative compatibility defaults and the upstream Wine/rootfs fallback.
-- Avoid ARM64EC as the primary execution path.
-- Validate on Android devices, with the Infinix Hot 50 4G as the initial target.
+This project uses a **multi-runtime Wine model**, not a Wine 11-only build.
 
-NativeLike describes the intended responsiveness and user experience. It does not mean Windows x86/x64 code executes natively on an ARM Android device.
+- The built-in Winlator Wine runtime remains available as the default fallback.
+- The optional Wine Runtime Manager can import and remove additional compatible Wine runtimes.
+- Manual runtime import accepts tar archives compressed with XZ (`.tar.xz`) or Zstandard (`.tar.zst` / `.tzst`).
+- Every successfully installed runtime detected by the manager is listed in the Wine Version selector when creating a container.
+- Each new container stores its own Wine runtime identifier and uses the corresponding container-prefix pattern.
+- Existing containers retain their saved runtime. Their runtime selector remains locked during editing to avoid changing the Wine executable underneath an existing prefix without a migration.
 
-## Runtime architecture
+The target is arm64-v8a Android using Box64 to run compatible Linux x86-64 Wine host binaries. This is not a promise that arbitrary runtimes, ARM64EC, Bionic-only binaries, or unrelated emulator runtimes can run. A runtime must match Winlator's expected archive layout, ABI, libraries, and Wine version-detection behavior.
 
-This project follows the launch path in the pinned Winlator app:
+## Runtime manager
 
-- Android target device: arm64-v8a.
-- Wine host executable: Linux x86-64 ELF, built against glibc.
-- Host translation layer: Box64.
-- Windows guest architectures: x86-64 and i386 through Wine 11 new WoW64 mode.
-- ARM64EC: not built or selected.
+The Wine Runtime Manager is optional and collapsed by default. Open Settings → Advanced → **Show optional Wine Runtime Manager** to reveal it.
 
-The Wine host binary is therefore not an ARM64/Bionic Android executable. Building one would not match this project's Box64 launch path. Wine source is pinned to stable tag wine-11.0, commit db11d0fe6a169c457e23d007e20404643d067aa8.
+From there users can:
+1. Import a compatible Wine runtime archive from device storage.
+2. Let Winlator inspect the runtime's Wine version.
+3. Generate its Wine prefix and container-pattern archive through the existing Winlator installer flow.
+4. Remove an additional runtime only when no container is using it.
 
-## Current implementation
+The manager is not required to create or run containers. The built-in runtime continues to work when no extra runtime is installed.
 
-- The official Winlator repository and its nested app/graphics submodules are pinned in upstream/winlator.
-- A project patch changes the default Box64 preset for new containers from PERFORMANCE to INTERMEDIATE; saved presets on existing containers are retained.
-- Compatibility, Balanced, and Performance profile examples use upstream Box64 preset identifiers.
-- scripts/integrate-manual-wine11.py adds a manual Wine 11 package importer to the pinned Winlator Settings screen.
-- Wine 11 is not copied into app/src/main/assets; APK verification fails if the runtime archive or runtime manifest is found there.
-- The external import ZIP contains exactly manifest.json and wine11-runtime.tzst. The inner archive is already Zstandard-compressed and is stored without a second compression pass.
-- The importer verifies package metadata, archive size, SHA-256, x86-64 ELF machine type, and required x86_64/i386 Wine directories. It rejects unsafe tar paths and special entries before extraction.
-- After validation, the importer asks upstream WineInstaller to detect Wine 11.0 and then uses the existing XServerDisplayActivity / WineInstaller.generateWineprefix() path to create the Wine prefix and versioned container-pattern archive.
-- Wine 11 appears in the existing installed-Wine list and per-container selector after a successful manual installation. New containers preselect Wine 11.0; existing containers keep their saved runtime selection.
-- The upstream RootFS lifecycle no longer automatically installs a bundled Wine runtime. Installing the APK alone does not install Wine 11.
+## Container runtime selection
 
-## Install Wine 11 manually
+Container creation reads the installed runtime list from Winlator's native Wine manager. If additional runtimes are installed, the Wine Version field appears in the container settings. The selected runtime is saved in the container configuration.
 
-1. In GitHub Actions, run the Wine 11 manual runtime package and Winlator APK workflow.
-2. Download both artifacts: winlator-nativelike-wine11-manual-import-debug (APK) and wine11-runtime-manual-import (external runtime ZIP).
-3. Install the APK and complete the normal Winlator system-files setup.
-4. Open Settings → Wine 11 Runtime → Install from package, then select wine11-runtime-import.zip.
-5. Confirm the Wine 11.0 installation when Winlator finishes validating the runtime. Prefix generation and container-pattern creation are handled by the existing Winlator installation flow.
+At startup, Winlator reads that saved identifier, resolves the matching installation under `/opt/installed-wine`, and launches the container with that runtime. Container creation also extracts the prefix pattern generated for the selected runtime; it does not silently substitute Wine 11 or another hard-coded version.
 
-The ZIP is a separate file and must remain available to the user until import completes. The runtime is extracted into Winlator's private app storage; it is not stored inside the APK and does not require a Wine Manager download.
+The container settings and execution flow remain based on the official Winlator source rather than mixing unrelated forks. The standard Winlator tabs, graphics settings, DX wrapper, audio, environment variables, drives, and Box64 options remain intact.
 
-## Build and validation
+## Compatibility and limitations
 
-The reproducible Wine 11 build is configured in .github/workflows/wine11-runtime.yml. It:
+- The runtime manager accepts XZ- or Zstandard-compressed tar archives. A ZIP containing an arbitrary installer is not a Wine runtime archive and is not accepted by this importer.
+- The archive must contain a recognizable Wine installation with a `bin/wine` executable and required runtime files. The version probe must succeed through Box64.
+- The runtime must be compatible with the app's RootFS and Box64 environment. A runtime downloaded for another host ABI or execution layer may fail validation or launch.
+- Different Wine builds reporting the same Wine version may collide in Winlator's current version-based installation identifier. Such variants need distinct runtime identifiers before they can safely coexist.
+- Changing runtime for an existing container is intentionally not enabled because its prefix and version-specific container pattern were created for the selected runtime.
+- Successful CI compilation does not prove that every third-party runtime starts correctly. Device testing is required.
 
-1. Builds the pinned Wine 11.0 x86-64 host runtime with x86_64 and i386 Windows guests and without ARM64EC.
-2. Validates the archive layout and generates the real SHA-256 and archive-size metadata.
-3. Creates a separate, uncompressed ZIP import package containing the manifest and .tzst runtime.
-4. Integrates the small manual importer into the pinned Winlator source and builds the debug APK without copying Wine 11 payload files into APK assets.
-5. Verifies that the APK does not contain the Wine 11 .tzst archive or runtime manifest, then uploads the APK and external runtime package as separate artifacts.
+## Build
 
-For a local source-only check:
+The normal Android debug workflow builds the APK only; it does not compile or upload a separate Wine 11 runtime package.
 
-~~~
-git clone --recurse-submodules https://github.com/suisuisui734-spec/Winlator-NativeLike-Performance.git
-cd Winlator-NativeLike-Performance
-python3 scripts/validate-config.py
-python3 scripts/validate-runtime-manifest.py
-bash scripts/prepare-upstream.sh
-~~~
+1. Open GitHub Actions.
+2. Run **Android debug build - Multi Wine Runtime**, or create a pull request to trigger it.
+3. Download the `winlator-nativelike-multi-runtime-debug` artifact from the completed run.
 
-The Wine build workflow also runs scripts/package-wine11-runtime.py and validates the ready runtime manifest before uploading the package.
+The workflow checks project configuration, prepares the pinned official Winlator source, builds the debug APK, and uploads that APK. Extra Wine runtimes are imported by the optional in-app manager after installation.
 
-## Current status and limitations
+## Source layout
 
-The manual-import implementation is committed as source changes on its feature branch. A successful build and install test must still be confirmed by the GitHub Actions run and on a physical Android device.
-
-- The pinned upstream app baseline still contains its original main Wine as part of the base Winlator system files; the project's Wine selector patch exposes only a separately installed Wine 11.0.
-- A successful CI build proves compilation and package checks only. It does not prove runtime startup, prefix generation, game compatibility, or stable performance on the Infinix Hot 50 4G.
-- No physical-device test has been performed yet.
-- APK size reduction has not been measured yet. It should no longer include the additional Wine 11 runtime archive, but the exact total APK size depends on the remaining Winlator assets and native libraries.
-
-Do not remove the upstream Wine/rootfs fallback until runtime startup, prefix generation, container creation, and failure recovery have been tested on-device.
-
-## Repository layout
-
-- upstream/winlator — pinned official Winlator source and recursive submodules.
-- patches/ — project-specific source changes applied to the pinned app.
-- config/ — example runtime manifests.
-- profiles/ — compatibility, balanced, and performance profiles.
-- runtime-bundle/ — Wine 11 runtime manifest and manual importer source.
-- scripts/ — build, archive validation, package creation, and upstream integration scripts.
-- docs/ — audit, build architecture, and implementation status.
-
-## Upstream and licensing
-
-The official Winlator project is licensed under LGPL-2.1. Wine and all bundled dependencies retain their own upstream licenses and notices. Preserve source and copyright notices and review the licenses of every dependency before distributing built artifacts.
+- `upstream/winlator` — pinned official Winlator source and recursive submodules.
+- `patches/` — project-specific Box64 defaults.
+- `profiles/` — configuration examples.
+- `scripts/integrate-multi-runtime.py` — optional multi-runtime integration into the pinned app source.
+- `scripts/prepare-upstream.sh` — reproducible upstream preparation.
 
 ## Development principles
 
-1. Pin upstream revisions and source inputs for reproducible builds.
-2. Keep the upstream Wine/rootfs fallback available until runtime startup is proven.
-3. Verify runtime archive SHA-256, ELF architecture, directory layout, and dependencies before extraction.
-4. Do not claim performance improvements without repeatable device measurements.
-5. Do not use unsafe overclocking or thermal-limit bypasses.
+1. Preserve the official Winlator runtime and RootFS fallback.
+2. Keep each container's selected runtime explicit and persistent.
+3. Validate archive format and runtime launch before reporting an installation as successful.
+4. Avoid mixing app forks or copying entire mod implementations without checking their launch and prefix assumptions.
+5. Do not claim performance improvements without repeatable device measurements.
