@@ -358,11 +358,11 @@ path.write_text(s, encoding="utf-8")
 # Keep the Containers list independent from whichever runtime was last active.
 path = JAVA / "ContainersFragment.java"
 s = path.read_text(encoding="utf-8")
-s = replace_once(s, "import android.widget.TextView;\\n",
-    "import android.widget.TextView;\\nimport android.widget.Toast;\\n",
+s = replace_once(s, "import android.widget.TextView;\n",
+    "import android.widget.TextView;\nimport android.widget.Toast;\n",
     "ContainersFragment runtime warning Toast")
-s = replace_once(s, "import com.winlator.xenvironment.RootFS;\\n",
-    "import com.winlator.xenvironment.RootFS;\\nimport com.winlator.core.BionicRuntimeInstaller;\\nimport com.winlator.core.BionicRuntimeSetupManager;\\n",
+s = replace_once(s, "import com.winlator.xenvironment.RootFS;\n",
+    "import com.winlator.xenvironment.RootFS;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\n",
     "ContainersFragment Bionic runtime imports")
 s = replace_once(s, "        if (!RootFS.find(getContext()).isValid()) return false;\n",
     """        Context runtimeContext = getContext();
