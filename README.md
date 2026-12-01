@@ -6,7 +6,7 @@ An Android-only Winlator customization based on the pinned official Winlator sou
 
 The intended primary runtime is **Proton ARM64EC + FEXCore in a Bionic container**. A separate **Wine/Proton x86_64 + Box64 in a glibc container** remains available as a compatibility path. These execution modes are strictly separated and stored per container.
 
-Important: the currently pinned official Winlator app is a glibc/Box64 application. This branch adds the runtime/graphics compatibility contract and automated validation, but the Bionic ImageFS, FEXCore launcher, ARM64EC prefix path and per-container UI/dispatch are not yet integrated. The APK must not advertise ARM64EC support until those features are implemented and tested. See docs/ARM64EC-BIONIC-MIGRATION.md.
+This branch ports the Bionic ImageFS importer, Proton ARM64EC/FEXCore importer, separate per-container variant, prefix-pack path and direct launcher into the pinned official source. It remains a draft/experimental path until the latest CI build and physical-device acceptance tests pass. The Bionic option appears only when the required components are imported. See docs/ARM64EC-BIONIC-MIGRATION.md and docs/ARM64EC-BIONIC-IMPORT.md.
 
 ## Proton ARM64EC candidate
 
@@ -28,10 +28,10 @@ Never launch ARM64EC Wine through Box64. Never inject ARM64EC DLLs into a glibc/
 ## Graphics and audio policy
 
 - Mali uses the Android vendor Vulkan/OpenGL ES driver as the starting point. Turnip is blocked because it is an Adreno driver.
-- DXVK ARM64EC 3.2 is a candidate for D3D9/10/11 only after Vulkan capability checks pass.
-- DXVK-Sarek ARM64EC 1.14.1 is the fallback candidate where newer DXVK requirements are not met and the Vulkan implementation still passes Sarek's checks.
-- VKD3D-Proton ARM64EC 3.1 is exposed only when the Vulkan device passes the required D3D12 feature checks. Otherwise D3D12 must be disabled.
-- Zink and VirGL are shown only when their real Vulkan/renderer dependencies are detected. WineD3D/OpenGL is a fallback only after a successful EGL/GLES rendering test.
+- The Bionic path currently uses WineD3D/OpenGL with the Android system GLES driver.
+- DXVK ARM64EC 3.2 and DXVK-Sarek 1.14.1 are catalog candidates but are **not enabled in the Bionic UI yet**.
+- VKD3D-Proton ARM64EC 3.1, Zink and VirGL are also disabled until real Vulkan capability probes are implemented and device-tested.
+- Turnip is blocked for Mali.
 - Keep Winlator's working Android audio bridge and verify output before advertising audio support.
 
 Component source index: https://raw.githubusercontent.com/Arihany/WinlatorWCPHub/main/pack.json
@@ -44,7 +44,7 @@ See config/component-profiles.json for the profile contract and config/runtime-m
 
 ## Existing runtime manager
 
-The current optional Wine/Proton Runtime Manager belongs to the x86_64 + Box64 path. It validates compatible glibc Wine/Proton packages and must continue to reject Bionic-only/ARM64EC packages until the separate Bionic import and launch flow is implemented. The current importer is not an ARM64EC launcher.
+The optional Wine/Proton Runtime Manager remains limited to the x86_64 + Box64 path. Bionic ARM64EC runtimes are imported through the separate Settings import flow and launched by the Bionic/FEXCore launcher.
 
 ## Build and validation
 
