@@ -81,7 +81,8 @@ def download_one(package: dict) -> dict:
         current_hash = sha256_file(destination)
         size_ok = package["expected_size"] is None or current_size == package["expected_size"]
         hash_ok = package["expected_sha256"] is None or current_hash == package["expected_sha256"]
-        magic_ok = destination.open("rb").read(len(package["magic"])) == package["magic"]
+        with destination.open("rb") as existing_stream:
+            magic_ok = existing_stream.read(len(package["magic"])) == package["magic"]
         if size_ok and hash_ok and magic_ok:
             return {
                 "id": package["id"],
