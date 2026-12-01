@@ -421,7 +421,7 @@ public final class BionicRuntimeInstaller {
         File[] files = source.listFiles();
         if (files == null) return false;
         for (File file : files) {
-            if (file.getName().startsWith(".winlator-")) continue;
+            if (file.getName().equals(".winlator-fexcore.json")) continue;
             File target = new File(destination, file.getName());
             if (FileUtils.isSymlink(file)) {
                 FileUtils.symlink(FileUtils.readSymlink(file), target.getAbsolutePath());
