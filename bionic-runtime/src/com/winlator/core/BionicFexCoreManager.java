@@ -1,6 +1,7 @@
 package com.winlator.core;
 
 import org.json.JSONObject;
+import android.content.Context;
 
 import java.io.File;
 import java.util.Locale;
@@ -63,14 +64,4 @@ public final class BionicFexCoreManager {
         }
     }
 
-    public static boolean stage(ContextCompat context, String version, File containerRoot) {
-        return BionicRuntimeInstaller.stageFexCore(context.context(), version, containerRoot);
-    }
-
-    /** Small adapter so this class does not need to retain an Android Activity. */
-    public static final class ContextCompat {
-        private final android.content.Context value;
-        public ContextCompat(android.content.Context value) { this.value = value; }
-        android.content.Context context() { return value; }
-    }
 }
