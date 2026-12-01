@@ -4,12 +4,22 @@
 
 The app keeps the Wine manager supplied by the pinned official Winlator source. In release builds it is reachable from Settings → Advanced → Show optional Wine Runtime Manager and remains collapsed until requested.
 
-The manager can import a compatible Wine tar archive from Android storage, display installed versions, and remove an additional runtime when no container references it. The importer identifies the compression format from the file signature:
+The manager contains an online catalogue and a local import path. The online catalogue is fetched from the community-maintained Winlator Contents index at runtime and lists compatible Wine and Proton release assets. At the time the integration was checked, the index contained 26 Wine/Proton packages matching this project's x86-64 filter; the live count changes as upstream publishes or removes entries. The manager excludes ARM64EC, ARM64, AArch64, and Bionic-host variants because this app's runtime path is Linux x86-64 Wine through Box64.
+
+For online packages, the manager resolves the GitHub release asset, requires the release-published SHA-256 digest, downloads the package only after user confirmation, verifies the digest, extracts it, and asks Box64 to run the candidate Wine executable. A failed digest or failed Wine-version probe prevents the package being installed as a container runtime.
+
+The local import path can also import a compatible Wine tar archive from Android storage. It identifies the compression format from the file signature:
 
 - XZ stream: `FD 37 7A 58 5A 00`
 - Zstandard stream: `28 B5 2F FD`
 
 The archive must be a Wine installation layout that the selected Box64 environment can run. The manager detects the actual `wine --version` from the imported directory before offering installation. The candidate directory is placed first in `BOX64_LD_LIBRARY_PATH` during that probe, followed by common x86-64 RootFS library directories.
+
+## Package-specific runtime identity
+
+Each online package receives a stable runtime key derived from its catalogue type and package name. The key is included in the installed Wine identifier and in that runtime's container-pattern filename. This is important because different Proton/Wine variants may report the same upstream Wine version. Without a package-specific identifier they could overwrite each other's runtime directories or prefix patterns.
+
+The manager does not add a runtime to the installable list until the package download passes the published digest check and Box64 successfully reports a Wine version. Winlator then creates the package's prefix and pattern through its existing installer flow.
 
 ## Container relationship
 
@@ -27,7 +37,7 @@ The selected runtime is therefore associated with the container, not globally sw
 
 This is multi-version Wine support for Linux x86-64 Wine host builds executed by Box64 on arm64-v8a Android. It is not a generic plugin system for arbitrary emulator runtimes or different host ABIs. A Wine build has to match the app's RootFS libraries, archive layout, and Wine version detection.
 
-The current upstream version-based identifier does not distinguish two different Wine distributions that report exactly the same version. Such builds must receive distinct runtime identifiers and matching container-pattern filenames before they can safely coexist.
+The online catalogue flow adds a per-package runtime key and pattern filename to distinguish different builds that report the same Wine version.
 
 ## Validation
 
