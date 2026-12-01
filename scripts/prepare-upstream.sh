@@ -7,6 +7,7 @@ APP_DIR="$UPSTREAM_DIR/app"
 EXPECTED_UPSTREAM_COMMIT="30aafbdb9eea47b92669201621e03cd2cf04540d"
 EXPECTED_APP_COMMIT="a030f552f452158a2db64fdb32b490fa19c0b48d"
 PATCH_FILE="$ROOT_DIR/patches/0001-box64-balanced-default.patch"
+WINE11_INTEGRATION="$ROOT_DIR/scripts/integrate-bundled-wine11.py"
 
 fail() {
   echo "ERROR: $*" >&2
@@ -32,8 +33,16 @@ else
   fail "patch does not apply cleanly; review upstream source before updating the pinned commits"
 fi
 
+python3 "$WINE11_INTEGRATION"
+
 grep -q 'public static final String DEFAULT = INTERMEDIATE;' \
   "$APP_DIR/app/src/main/java/com/winlator/box64/Box64Preset.java" \
   || fail "Box64 default patch verification failed"
+
+grep -q 'BundledWineRuntimeInstaller.installIfAvailable(activity);' \
+  "$APP_DIR/app/src/main/java/com/winlator/xenvironment/RootFSInstaller.java" \
+  || fail "bundled Wine 11 startup integration verification failed"
+[ -f "$APP_DIR/app/src/main/java/com/winlator/core/BundledWineRuntimeInstaller.java" ] \
+  || fail "bundled Wine 11 installer source was not copied into app module"
 
 echo "Prepared pinned upstream Winlator source successfully."
