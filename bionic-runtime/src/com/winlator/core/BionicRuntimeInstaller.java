@@ -277,8 +277,33 @@ public final class BionicRuntimeInstaller {
             File source = findPrefixRoot(staging);
             File destination = new File(containerDir, ".wine");
             if (source == null) return false;
+
+            // Keep Winlator's own WFM/WinHandler binaries from the app's container pattern.
+            File preserve = new File(context.getCacheDir(), "bionic-prefix-preserve");
+            FileUtils.delete(preserve);
+            String[] appFiles = {
+                    "drive_c/windows/winhandler.exe",
+                    "drive_c/windows/wfm.exe"
+            };
+            for (String relative : appFiles) {
+                File oldFile = new File(destination, relative);
+                if (oldFile.isFile()) copyFile(oldFile, new File(preserve, relative));
+            }
+
             FileUtils.delete(destination);
-            return copyDirectory(source, destination) && new File(destination, "drive_c/windows").isDirectory();
+            if (!copyDirectory(source, destination)) {
+                FileUtils.delete(destination);
+                return false;
+            }
+            for (String relative : appFiles) {
+                File saved = new File(preserve, relative);
+                File target = new File(destination, relative);
+                if (saved.isFile() && !target.isFile()) copyFile(saved, target);
+            }
+            FileUtils.delete(preserve);
+            return new File(destination, "drive_c/windows").isDirectory()
+                    && new File(destination, "drive_c/windows/winhandler.exe").isFile()
+                    && new File(destination, "drive_c/windows/wfm.exe").isFile();
         } catch (Exception e) {
             Log.e("BionicRuntimeInstaller", "Prefix import failed", e);
             return false;
