@@ -185,8 +185,8 @@ s = replace_once(s, "import com.winlator.core.Callback;\n",
 s = replace_once(s, "    private final File homeDir;\n",
     "    private final File glibcHomeDir;\n    private final File bionicHomeDir;\n",
     "ContainerManager root fields")
-s = replace_once(s, "    private int maxContainerId = 0;\\n",
-    "    private int maxContainerId = 0;\\n    private volatile String lastCreateError = \\\"\\\";\\n",
+s = replace_once(s, "    private int maxContainerId = 0;\n",
+    "    private int maxContainerId = 0;\n    private volatile String lastCreateError = \"\";\n",
     "ContainerManager last creation error")
 s = replace_once(s, """    public ArrayList<Container> getContainers() {
         return containers;
@@ -358,10 +358,10 @@ path.write_text(s, encoding="utf-8")
 # Keep the Containers list independent from whichever runtime was last active.
 path = JAVA / "ContainersFragment.java"
 s = path.read_text(encoding="utf-8")
-s = replace_once(s, "        if (!RootFS.find(getContext()).isValid()) return false;\\n",
-    "        if (!RootFS.find(getContext(), false).isValid()) return false;\\n",
+s = replace_once(s, "        if (!RootFS.find(getContext()).isValid()) return false;\n",
+    "        if (!RootFS.find(getContext(), false).isValid()) return false;\n",
     "ContainersFragment always checks the glibc installation root")
-s = replace_once(s, "    private void loadContainersList() {\\n        ArrayList<Container> containers = manager.getContainers();\\n        recyclerView.setAdapter(new ContainersAdapter(containers));\\n        if (containers.isEmpty()) emptyTextView.setVisibility(View.VISIBLE);\\n    }",
+s = replace_once(s, "    private void loadContainersList() {\n        ArrayList<Container> containers = manager.getContainers();\n        recyclerView.setAdapter(new ContainersAdapter(containers));\n        if (containers.isEmpty()) emptyTextView.setVisibility(View.VISIBLE);\n    }",
     """    @Override
     public void onResume() {
         super.onResume();
