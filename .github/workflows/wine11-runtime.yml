@@ -2,15 +2,6 @@ name: Wine 11 runtime and Winlator APK
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - ".github/workflows/wine11-runtime.yml"
-      - "scripts/build-wine11-runtime.sh"
-      - "scripts/prepare-wine11-manifest.py"
-      - "scripts/validate-runtime-manifest.py"
-      - "runtime-bundle/assets/runtime/wine11/manifest.json"
-      - "runtime-bundle/src/com/winlator/core/BundledWineRuntimeInstaller.java"
-      - "scripts/integrate-bundled-wine11.py"
 
 permissions:
   contents: read
