@@ -185,6 +185,18 @@ s = replace_once(s, "import com.winlator.core.Callback;\n",
 s = replace_once(s, "    private final File homeDir;\n",
     "    private final File glibcHomeDir;\n    private final File bionicHomeDir;\n",
     "ContainerManager root fields")
+s = replace_once(s, "    private int maxContainerId = 0;\\n",
+    "    private int maxContainerId = 0;\\n    private volatile String lastCreateError = \\\"\\\";\\n",
+    "ContainerManager last creation error")
+s = replace_once(s, """    public ArrayList<Container> getContainers() {
+        return containers;
+    }""", """    public ArrayList<Container> getContainers() {
+        return containers;
+    }
+
+    public String getLastCreateError() { return lastCreateError; }
+    public void reloadContainers() { loadContainers(); }""",
+    "ContainerManager diagnostic and reload API")
 s = replace_method(s, "    public ContainerManager(Context context)", """    public ContainerManager(Context context) {
         this.context = context;
         glibcHomeDir = new File(RootFS.find(context, false).getRootDir(), "home");
@@ -231,53 +243,78 @@ s = replace_method(s, "    public void activateContainer(Container container)", 
         FileUtils.symlink(RootFS.USER + "-" + container.id, userLink.getPath());
     }""", "ContainerManager activate variant")
 s = replace_method(s, "    private Container createContainer(JSONObject data)", """    private Container createContainer(JSONObject data) {
+        File containerDir = null;
+        lastCreateError = "";
         try {
             boolean bionic = "bionic".equalsIgnoreCase(data.optString("containerVariant", "glibc"));
             File home = bionic ? bionicHomeDir : glibcHomeDir;
+            if (!home.isDirectory() && !home.mkdirs())
+                return failContainerCreation(null, "Cannot create container home directory: " + home);
+
             int id = maxContainerId + 1;
+            String folderName;
+            do {
+                folderName = RootFS.USER + "-" + id;
+                id++;
+            } while (new File(glibcHomeDir, folderName).exists()
+                    || new File(bionicHomeDir, folderName).exists());
+            id--;
+
             data.put("id", id);
             data.put("containerVariant", bionic ? "bionic" : "glibc");
-            File containerDir = new File(home, RootFS.USER + "-" + id);
-            if (!containerDir.mkdirs()) return null;
+            containerDir = new File(home, RootFS.USER + "-" + id);
+            if (!containerDir.mkdirs())
+                return failContainerCreation(containerDir, "Cannot create container directory: " + containerDir);
 
             Container container = new Container(id);
             container.setRootDir(containerDir);
             container.loadData(data);
             container.setContainerVariant(bionic ? "bionic" : "glibc");
 
-            boolean patternReady;
             if (bionic) {
                 String runtimeId = container.getWineVersion();
+                if (!BionicRuntimeInstaller.isImageFsReady(context))
+                    return failContainerCreation(containerDir, "Bionic ImageFS is not ready.");
                 File runtimeWine = BionicRuntimeInstaller.getRuntimeWine(context, runtimeId);
-                patternReady = BionicRuntimeInstaller.isImageFsReady(context)
-                        && runtimeWine != null && runtimeWine.isFile()
-                        // Extract app-specific WinHandler/WFM files from the pinned official pattern first.
-                        && extractContainerPatternFile(WineInfo.MAIN_WINE_INFO.identifier(), containerDir)
-                        && BionicRuntimeInstaller.extractPrefixPack(context, runtimeId, containerDir)
-                        && BionicRuntimeInstaller.stageFexCore(context, container.getFexCoreVersion(), containerDir);
-                // First Bionic profile is Mali-safe: system GLES/OpenGL + WineD3D.
-                // Vulkan wrappers remain unavailable until the runtime's Vulkan features are probed.
+                if (runtimeWine == null || !runtimeWine.isFile())
+                    return failContainerCreation(containerDir, "The selected Proton ARM64EC runtime is missing or invalid: " + runtimeId);
+                if (!extractContainerPatternFile(WineInfo.MAIN_WINE_INFO.identifier(), containerDir))
+                    return failContainerCreation(containerDir, "Could not extract Winlator's container pattern.");
+                if (!BionicRuntimeInstaller.extractPrefixPack(context, runtimeId, containerDir))
+                    return failContainerCreation(containerDir, "Could not extract the Proton prefix pack.");
+                if (!BionicRuntimeInstaller.stageFexCore(context, container.getFexCoreVersion(), containerDir))
+                    return failContainerCreation(containerDir, "Could not install FEXCore " + container.getFexCoreVersion() + " into the container.");
+
                 container.setGraphicsDriver(GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
                 container.setDXWrapper(DXWrappers.WINED3D);
             } else {
-                boolean mainWine = !data.has("wineVersion") || WineInfo.isMainWineVersion(data.getString("wineVersion"));
+                boolean mainWine = !data.has("wineVersion")
+                        || WineInfo.isMainWineVersion(data.getString("wineVersion"));
                 if (!mainWine) container.setWineVersion(data.getString("wineVersion"));
-                patternReady = extractContainerPatternFile(container.getWineVersion(), containerDir);
+                if (!extractContainerPatternFile(container.getWineVersion(), containerDir))
+                    return failContainerCreation(containerDir, "Could not extract the selected Wine container pattern.");
             }
 
-            if (!patternReady) {
-                FileUtils.delete(containerDir);
-                return null;
-            }
             container.saveData();
-            maxContainerId++;
+            if (!container.getConfigFile().isFile())
+                return failContainerCreation(containerDir, "Container configuration could not be saved.");
+            maxContainerId = id;
             containers.add(container);
             return container;
         } catch (Exception e) {
             android.util.Log.e("ContainerManager", "Container creation failed", e);
+            return failContainerCreation(containerDir,
+                    e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
+    }
+
+    private Container failContainerCreation(File containerDir, String reason) {
+        lastCreateError = reason == null || reason.trim().isEmpty()
+                ? "Unknown container creation error." : reason;
+        android.util.Log.e("ContainerManager", "Container creation failed: " + lastCreateError);
+        if (containerDir != null && containerDir.exists()) FileUtils.delete(containerDir);
         return null;
-    }""", "ContainerManager create dual runtime")
+    }""", "ContainerManager create dual runtime with diagnostics")
 s = replace_method(s, "    private void duplicateContainer(Container srcContainer)", """    private void duplicateContainer(Container srcContainer) {
         int id = maxContainerId + 1;
         File dstDir = new File(homeDirFor(srcContainer), RootFS.USER + "-" + id);
@@ -315,7 +352,31 @@ s = replace_method(s, "    private void duplicateContainer(Container srcContaine
         containers.add(dst);
     }""", "ContainerManager duplicate dual runtime")
 s = s.replace('new File(RootFS.find(context).getRootDir(), "/opt/wine/lib/wine/"+srcName)',
-              'new File(RootFS.find(context, false).getRootDir(), "/opt/wine/lib/wine/"+srcName)')
+              'new File(new File(RootFS.find(context, false).getRootDir(), "opt/wine/lib/wine"), srcName)')
+path.write_text(s, encoding="utf-8")
+
+# Keep the Containers list independent from whichever runtime was last active.
+path = JAVA / "ContainersFragment.java"
+s = path.read_text(encoding="utf-8")
+s = replace_once(s, "        if (!RootFS.find(getContext()).isValid()) return false;\\n",
+    "        if (!RootFS.find(getContext(), false).isValid()) return false;\\n",
+    "ContainersFragment always checks the glibc installation root")
+s = replace_once(s, "    private void loadContainersList() {\\n        ArrayList<Container> containers = manager.getContainers();\\n        recyclerView.setAdapter(new ContainersAdapter(containers));\\n        if (containers.isEmpty()) emptyTextView.setVisibility(View.VISIBLE);\\n    }",
+    """    @Override
+    public void onResume() {
+        super.onResume();
+        if (manager != null && recyclerView != null && emptyTextView != null) {
+            manager.reloadContainers();
+            loadContainersList();
+        }
+    }
+
+    private void loadContainersList() {
+        ArrayList<Container> containers = manager.getContainers();
+        recyclerView.setAdapter(new ContainersAdapter(containers));
+        emptyTextView.setVisibility(containers.isEmpty() ? View.VISIBLE : View.GONE);
+    }""",
+    "ContainersFragment refreshes saved containers on resume")
 path.write_text(s, encoding="utf-8")
 
 # XServerDisplayActivity: select the proper root and never send ARM64EC Wine through Box64.
@@ -751,6 +812,31 @@ detail = replace_once(detail,
                         }
                     }""",
     "Create container ABI selection")
+detail = replace_once(detail,
+    """                    manager.createContainerAsync(data, (container) -> {
+                        if (container != null) {
+                            this.container = container;
+                            saveWineRegistryKeys(view);
+                        }
+                        preloaderDialog.close();
+                        getActivity().onBackPressed();
+                    });""",
+    """                    manager.createContainerAsync(data, (container) -> {
+                        preloaderDialog.close();
+                        if (container == null) {
+                            String reason = manager.getLastCreateError();
+                            if (reason == null || reason.trim().isEmpty())
+                                reason = "No detailed error was returned.";
+                            Toast.makeText(context, "Container creation failed: " + reason,
+                                    Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        this.container = container;
+                        saveWineRegistryKeys(view);
+                        getActivity().onBackPressed();
+                    });""",
+    "Container detail reports creation failure")
+
 detail_file.write_text(detail, encoding="utf-8")
 
 detail_xml_file = RES / "layout/container_detail_fragment.xml"
