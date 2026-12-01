@@ -361,17 +361,32 @@ public final class BionicRuntimeInstaller {
     }
 
     private static File copyUri(Context context, Uri uri, String prefix) throws IOException {
+        if (uri == null) throw new IOException("No archive was supplied");
         File destination = new File(context.getCacheDir(), prefix + "-" + System.nanoTime() + ".archive");
-        try (InputStream input = context.getContentResolver().openInputStream(uri);
-             OutputStream output = new BufferedOutputStream(new FileOutputStream(destination), BUFFER_SIZE)) {
-            if (input == null) throw new IOException("Unable to open selected file");
-            byte[] buffer = new byte[BUFFER_SIZE];
-            int count;
-            long total = 0;
-            while ((count = input.read(buffer)) >= 0) {
-                total += count;
-                if (total > MAX_ARCHIVE_BYTES) throw new IOException("Archive exceeds 12 GiB safety limit");
-                output.write(buffer, 0, count);
+        InputStream source = null;
+        try {
+            if ("file".equalsIgnoreCase(uri.getScheme())) {
+                File localFile = new File(uri.getPath());
+                String cacheRoot = context.getCacheDir().getCanonicalPath() + File.separator;
+                String localPath = localFile.getCanonicalPath();
+                if (!localPath.startsWith(cacheRoot) || !localFile.isFile())
+                    throw new IOException("Local archive URI must point to an app-private cache file");
+                source = new BufferedInputStream(new FileInputStream(localFile), BUFFER_SIZE);
+            } else {
+                source = context.getContentResolver().openInputStream(uri);
+            }
+
+            if (source == null) throw new IOException("Unable to open selected file");
+            try (InputStream input = source;
+                 OutputStream output = new BufferedOutputStream(new FileOutputStream(destination), BUFFER_SIZE)) {
+                byte[] buffer = new byte[BUFFER_SIZE];
+                int count;
+                long total = 0;
+                while ((count = input.read(buffer)) >= 0) {
+                    total += count;
+                    if (total > MAX_ARCHIVE_BYTES) throw new IOException("Archive exceeds 12 GiB safety limit");
+                    output.write(buffer, 0, count);
+                }
             }
         } catch (IOException e) {
             destination.delete();
