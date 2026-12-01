@@ -18,8 +18,11 @@ An Android-focused customization project based on the official [Winlator](https:
 - The official Winlator app submodule is pinned to the exact commit referenced by that upstream revision.
 - A project patch changes the Box64 default for new containers from `PERFORMANCE` to `INTERMEDIATE`; saved presets on existing containers are retained.
 - Compatibility, Balanced, and Performance profile examples use upstream Box64 preset identifiers.
-- Runtime manifest examples and a SHA-256 staging helper are included.
-- A GitHub Actions workflow initializes submodules, applies the project patch, and attempts a debug APK build.
+- A bundled Wine 11 installer is integrated into the pinned app source by scripts/integrate-bundled-wine11.py.
+- The installer runs after RootFS is ready, verifies the asset SHA-256, detects the Wine version through upstream WineInstaller, and launches the existing XServerDisplayActivity prefix-generation flow.
+- The existing WineInstaller.generateWineprefix() remains the authority for generating Wine prefixes and version-specific container-pattern archives.
+- The installed Wine 11 runtime is exposed through Winlator's existing installed-Wine list and container-version selector.
+- A GitHub Actions workflow initializes submodules, applies project integrations, and attempts a debug APK build.
 
 ## Important limitations
 
@@ -27,11 +30,11 @@ This is an upstream-based customization scaffold, not yet a completed Wine 11 di
 
 - The pinned upstream app baseline declares Wine 10.10 as its main Wine.
 - No Wine 11 runtime archive/binaries are included yet.
-- The runtime staging helper is not yet wired into the app's first-run or Wine-prefix generation lifecycle.
-- A successful CI APK build (when available) proves compilation only; it does not prove app startup or game compatibility.
+- The app-side installer integration is present, but the Wine 11 runtime payload is still absent. The asset manifest deliberately remains payload-not-included, so current builds safely retain the upstream Wine runtime.
+- The integration and build have not yet been verified by a successful APK build or a device run. A successful CI build would prove compilation only, not app startup or game compatibility.
 - No Infinix Hot 50 4G device test has been performed from this repository.
 
-Do not replace the upstream Wine/rootfs path until a legally redistributable Wine 11 ARM64-host runtime and its version-specific container pattern have been built, hash-verified, and tested. Keep the existing Wine selection and fallback path available during development.
+When a verified payload is added, set bundle_state to ready and replace the placeholder SHA-256 with the exact archive digest. The runtime must use the Android/Linux ARM64 host ABI and provide x86 plus x86_64 Windows guest support. Do not remove the upstream Wine/rootfs fallback until runtime startup and container creation have been tested on-device.
 
 ## Repository layout
 
