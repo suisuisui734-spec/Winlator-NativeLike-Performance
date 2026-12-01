@@ -106,7 +106,7 @@ public final class BionicRuntimeSetupManager {
         File archive = new File(context.getCacheDir(), IMAGEFS_FILE);
         try {
             download(IMAGEFS_URLS, archive, 0L, null, "Bionic ImageFS", progress);
-            awaitImport(uri -> BionicRuntimeInstaller.importImageFsAsync(context, uri, callbackPlaceholder()),
+            awaitImport((uri, callback) -> BionicRuntimeInstaller.importImageFsAsync(context, uri, callback),
                     archive);
         } finally {
             archive.delete();
@@ -178,14 +178,6 @@ public final class BionicRuntimeSetupManager {
             throw new IOException("Timed out while installing " + archive.getName());
         if (!Boolean.TRUE.equals(success.get()))
             throw new IOException(message.get());
-    }
-
-    /*
-     * This helper is used only to satisfy the import lambda in installImageFsIfNeeded.
-     * The actual callback is supplied by awaitImport through the overload below.
-     */
-    private static BionicRuntimeInstaller.ResultCallback callbackPlaceholder() {
-        return (success, detail) -> { };
     }
 
     private static void download(
