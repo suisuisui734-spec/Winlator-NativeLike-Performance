@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the disabled example manifest or a complete Wine 11 runtime bundle."""
+"""Validate the disabled example manifest or a complete external Wine 11 bundle."""
 import argparse
 import hashlib
 import json
@@ -77,22 +77,23 @@ def main() -> None:
     if data.get("bundle_state") == "payload-not-included":
         if args.require_ready:
             fail("Manifest is disabled: Wine 11 payload has not been built")
-        print("Manifest template checks passed; runtime payload remains disabled.")
+        print("Manifest template checks passed; runtime payload remains external.")
         return
 
     if not args.require_ready:
         print("Manifest metadata checks passed. Use --require-ready to verify the payload.")
         return
 
-    archive_rel = data.get("archive", "")
-    expected_rel = "runtime/wine11/wine11-runtime.tzst"
-    if archive_rel != expected_rel:
-        fail(f"Unexpected archive asset path: {archive_rel}")
-
-    archive_path = ROOT / "runtime-bundle" / "assets" / archive_rel
+    archive_name = data.get("archive", "")
+    if archive_name != "wine11-runtime.tzst":
+        fail(f"Unexpected archive name in manifest: {archive_name}")
+    archive_path = manifest_path.parent / archive_name
     if not archive_path.is_file() or archive_path.stat().st_size == 0:
         fail(f"Ready manifest has no runtime archive: {archive_path}")
 
+    expected_size = data.get("archive_size_bytes")
+    if expected_size != archive_path.stat().st_size:
+        fail("Runtime archive size does not match manifest")
     expected_hash = str(data.get("sha256", "")).lower()
     if len(expected_hash) != 64 or any(c not in "0123456789abcdef" for c in expected_hash):
         fail("Ready manifest SHA-256 is missing or invalid")
@@ -117,7 +118,7 @@ def main() -> None:
             fail(f"Runtime archive is missing {directory}")
 
     print(f"Wine 11 runtime is ready. SHA-256 verified: {actual_hash}")
-    print(f"Verified archive: {archive_path} ({archive_path.stat().st_size} bytes)")
+    print(f"Verified external archive: {archive_path} ({archive_path.stat().st_size} bytes)")
 
 if __name__ == "__main__":
     main()
