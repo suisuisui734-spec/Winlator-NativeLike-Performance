@@ -8,7 +8,7 @@ Open Winlator **Settings** and use the three Bionic import buttons:
 
 1. **Bionic ImageFS** — select a Bionic root filesystem TAR compressed with XZ (`.txz`) or Zstandard (`.tzst`). The archive must have `usr/bin` and `usr/lib` at its root.
 2. **Proton ARM64EC** — select a Proton WCP (Zstandard-compressed TAR). The installer validates the package profile, ARM64EC marker, native AArch64 Wine loader, Unix libraries, Windows DLL directory and prefix pack before it installs.
-3. **FEXCore 2611** — select the FEXCore WCP (Zstandard-compressed TAR). The installer requires both `libwow64fex.dll` and `libarm64ecfex.dll`, then stages only those DLLs.
+3. **FEXCore 2611** — select a FEXCore WCP (Zstandard-compressed TAR) whose `profile.json` declares `type: FEXCore` and a `versionName` containing 2611 (2611.1 is accepted). The installer requires both `libwow64fex.dll` and `libarm64ecfex.dll`, then stages only those DLLs. The installed folder uses the package's actual profile version.
 
 Importing a package does not replace the APK or overwrite existing containers. ImageFS replacement is blocked if its home folder contains containers and uses a backup/rollback path. Runtime versions are stored in versioned folders.
 
@@ -22,8 +22,8 @@ Importing a package does not replace the APK or overwrite existing containers. I
 
 ## Candidate package sources
 
-- Proton candidate: [DroidDeck-Proton 11.0-14.1 ARM64EC](https://github.com/The412Banner/winlator-contents/releases/tag/bionic-layers-20261129-v19). This is a community Proton derivative, not Valve's official Proton. Check the release asset SHA-256 before importing.
-- FEXCore components: [FEXCore WCP releases](https://github.com/merkezekre2026/fexcore-wcp/releases). Verify the release/version and architecture before import.
+- Proton candidate: [DroidDeck-Proton 11.0-14.1 ARM64EC](https://github.com/The412Banner/winlator-contents/releases/tag/bionic-layers-20261129-v19). This is a community Proton derivative, not Valve's official Proton. Asset SHA-256: `c968d9c66c2923ad9761f6bfb754e02e1dfe188222777f807a7425607b2f2ea5`. The app records the imported file hash but does not independently compare it to this pinned candidate; check the digest before manual import.
+- FEXCore: [The412Banner Nightlies FEXCore releases](https://github.com/The412Banner/Nightlies/releases) or [FEXCore WCP releases](https://github.com/merkezekre2026/fexcore-wcp/releases). Current candidate family is 2611/2611.1. Verify the profile version and architecture before import.
 - Bionic ImageFS: obtain a Bionic ImageFS package from a Bionic Winlator distribution that is compatible with the pinned Winlator app. Do not use a glibc imagefs archive.
 
 ## Current graphics limits
