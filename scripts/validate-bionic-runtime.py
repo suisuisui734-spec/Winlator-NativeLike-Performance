@@ -19,6 +19,8 @@ for name, path in FILES.items():
         sys.exit(2)
 
 text = {name: path.read_text(encoding="utf-8") for name, path in FILES.items()}
+fex_package_text = text["asset_stager"].split('"id": "fexcore-2611"', 1)[1].split("    },", 1)[0]
+proton_package_text = text["asset_stager"].split('"id": "proton-arm64ec"', 1)[1].split("    },", 1)[0]
 checks = {
     "Bionic setup is offline-only": "setupBundledComponentsAsync" in text["setup"] and "HttpURLConnection" not in text["setup"] and "java.net.URL" not in text["setup"],
     "runtime setup reads an APK asset manifest": 'ASSET_DIRECTORY + "manifest.json"' in text["setup"] and "context.getAssets().open" in text["setup"],
@@ -33,7 +35,9 @@ checks = {
     "build script pins Proton and FEXCore size and SHA-256": "119463787" in text["asset_stager"] and "c968d9c66c2923ad9761f6bfb754e02e1dfe188222777f807a7425607b2f2ea5" in text["asset_stager"] and "1105496" in text["asset_stager"] and "fecfa1e86341185a91d6830371fcbc9f512a40b0fff7f3d8ed1ff0d4d55485e1" in text["asset_stager"],
     "embedded assets are copied and hashed before import": "copyBundledAsset" in text["setup"] and "embedded asset SHA-256 verification failed" in text["setup"] and "awaitImport" in text["setup"],
     "no runtime network client is present": "HttpURLConnection" not in text["setup"] and "java.net.URL" not in text["setup"],
-    "APK staging validates archive signatures": 'bytes.fromhex("fd377a585a00")' in text["asset_stager"] and 'bytes.fromhex("28b52ffd")' in text["asset_stager"],
+    "ImageFS and FEXCore APK assets use XZ signatures": text["asset_stager"].count('bytes.fromhex("fd377a585a00")') >= 2,
+    "Proton APK asset remains Zstandard-compressed": 'bytes.fromhex("28b52ffd")' in proton_package_text,
+    "FEXCore importer follows the detected archive format": "TarCompressorUtils.Type archiveType = detectType(archive)" in text["installer"] and "extractSafe(archiveType, archive, staging)" in text["installer"],
     "manual import remains an advanced fallback": "BTImportBionicImageFs" in text["integration"] and "BTImportArm64EcProton" in text["integration"] and "BTImportFexCore2611" in text["integration"],
     "integration copies the automatic setup manager": "BionicRuntimeSetupManager.java" in text["integration"],
     "Settings includes automatic setup action": "BTSetupBionicRuntime" in text["integration"] and "setupBionicRuntimeAutomatically" in text["integration"],
