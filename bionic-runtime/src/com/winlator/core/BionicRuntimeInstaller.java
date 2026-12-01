@@ -184,11 +184,12 @@ public final class BionicRuntimeInstaller {
                 if (!safeVersion.matches("[0-9]{4}"))
                     throw new IOException("FEXCore version must be four digits, for example 2611");
                 archive = copyUri(context, uri, "fexcore-" + safeVersion);
-                if (detectType(archive) != TarCompressorUtils.Type.ZSTD)
-                    throw new IOException("FEXCore package must be Zstandard-compressed");
+                // FEXCore WCP releases are XZ-compressed TAR archives. Keep accepting
+                // Zstandard packages too, because other compatible Winlator feeds use it.
+                TarCompressorUtils.Type archiveType = detectType(archive);
                 FileUtils.delete(staging);
-                if (!extractSafe(TarCompressorUtils.Type.ZSTD, archive, staging))
-                    throw new IOException("FEXCore extraction failed");
+                if (!extractSafe(archiveType, archive, staging))
+                    throw new IOException("FEXCore extraction failed (expected XZ or Zstandard TAR)");
                 File profileFile = findNamedFile(staging, "profile.json");
                 if (profileFile == null) throw new IOException("FEXCore package is missing profile.json");
                 JSONObject profile = new JSONObject(FileUtils.readString(profileFile));
