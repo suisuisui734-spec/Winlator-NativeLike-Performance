@@ -2,7 +2,7 @@ name: Android debug build - Stable container lifecycle
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/proton-arm64ec-bionic-fexcore]
   pull_request:
   workflow_dispatch:
 
