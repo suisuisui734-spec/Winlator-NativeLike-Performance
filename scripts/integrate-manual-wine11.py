@@ -129,7 +129,7 @@ probe_guest_new = """        GuestProgramLauncherComponent guestProgramLauncherC
         EnvVars probeEnvVars = new EnvVars();
         String runtimeLibPath = new File(wineDir, "lib").getPath()
                 + File.pathSeparator + new File(wineDir, "lib/wine/x86_64-unix").getPath();
-        String systemLibPath = new File(rootDir, "/lib/x86_64-linux-gnu").getPath();
+        String systemLibPath = new File(rootDir, "lib/x86_64-linux-gnu").getPath();
         probeEnvVars.put("BOX64_LD_LIBRARY_PATH", runtimeLibPath + File.pathSeparator + systemLibPath);
         guestProgramLauncherComponent.setEnvVars(probeEnvVars);
 
