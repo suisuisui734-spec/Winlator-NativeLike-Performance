@@ -7,7 +7,7 @@ APP_DIR="$UPSTREAM_DIR/app"
 EXPECTED_UPSTREAM_COMMIT="30aafbdb9eea47b92669201621e03cd2cf04540d"
 EXPECTED_APP_COMMIT="a030f552f452158a2db64fdb32b490fa19c0b48d"
 PATCH_FILE="$ROOT_DIR/patches/0001-box64-balanced-default.patch"
-WINE11_INTEGRATION="$ROOT_DIR/scripts/integrate-manual-wine11.py"
+MULTI_RUNTIME_INTEGRATION="$ROOT_DIR/scripts/integrate-multi-runtime.py"
 
 fail() {
   echo "ERROR: $*" >&2
@@ -33,18 +33,17 @@ else
   fail "patch does not apply cleanly; review upstream source before updating the pinned commits"
 fi
 
-python3 "$WINE11_INTEGRATION"
+python3 "$MULTI_RUNTIME_INTEGRATION"
 
 APP_JAVA="$APP_DIR/app/src/main/java/com/winlator"
-grep -q 'Wine11RuntimeImporter.importPackageAsync' "$APP_JAVA/SettingsFragment.java" \
-  || fail "manual Wine 11 import action was not integrated"
-[ -f "$APP_JAVA/core/Wine11RuntimeImporter.java" ] \
-  || fail "manual Wine 11 importer source was not copied into app module"
-
-ASSET_DIR="$APP_DIR/app/src/main/assets/runtime/wine11"
-if [ -e "$ASSET_DIR/wine11-runtime.tzst" ] || [ -e "$ASSET_DIR/manifest.json" ]; then
-  fail "Wine 11 runtime files must never be embedded in APK assets"
-fi
+grep -q 'detectWineArchiveType' "$APP_JAVA/core/WineInstaller.java" \
+  || fail "generic XZ/Zstandard Wine importer was not integrated"
+grep -q 'BTWineRuntimeManager' "$APP_JAVA/SettingsFragment.java" \
+  || fail "optional Wine runtime manager toggle was not integrated"
+grep -q 'wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier()' "$APP_JAVA/ContainerDetailFragment.java" \
+  || fail "container runtime selection was not integrated"
+[ ! -f "$APP_JAVA/core/Wine11RuntimeImporter.java" ] \
+  || fail "Wine 11-only importer must be removed"
 
 grep -q 'public static final String DEFAULT = INTERMEDIATE;' \
   "$APP_DIR/app/src/main/java/com/winlator/box64/Box64Preset.java" \
