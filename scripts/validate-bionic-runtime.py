@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = {
     "installer": ROOT / "bionic-runtime/src/com/winlator/core/BionicRuntimeInstaller.java",
     "setup": ROOT / "bionic-runtime/src/com/winlator/core/BionicRuntimeSetupManager.java",
+    "asset_stager": ROOT / "scripts/prepare-bionic-apk-assets.py",
     "fex": ROOT / "bionic-runtime/src/com/winlator/core/BionicFexCoreManager.java",
     "launcher": ROOT / "bionic-runtime/src/com/winlator/xenvironment/components/BionicProgramLauncherComponent.java",
     "integration": ROOT / "scripts/integrate-bionic-runtime.py",
@@ -19,6 +20,14 @@ for name, path in FILES.items():
 
 text = {name: path.read_text(encoding="utf-8") for name, path in FILES.items()}
 checks = {
+    "Bionic setup is offline-only": "setupBundledComponentsAsync" in text["setup"] and "HttpURLConnection" not in text["setup"] and "java.net.URL" not in text["setup"],
+    "runtime setup reads an APK asset manifest": "bionic-runtime/manifest.json" in text["setup"] and "context.getAssets().open" in text["setup"],
+    "all three payloads are copied from APK assets": all(name in text["setup"] for name in ("imagefs_bionic.txz", "DroidDeck-proton-11.0-14.1-arm64ec.wcp", "FEXCore-2611-ae495b971.wcp")),
+    "Proton and FEXCore embedded package hashes remain pinned": "c968d9c66c2923ad9761f6bfb754e02e1dfe188222777f807a7425607b2f2ea5" in text["setup"] and "fecfa1e86341185a91d6830371fcbc9f512a40b0fff7f3d8ed1ff0d4d55485e1" in text["setup"],
+    "installer accepts only app-private file URIs for internal archive copies": '"file".equalsIgnoreCase(uri.getScheme())' in text["installer"] and "app-private cache file" in text["installer"],
+    "container creation automatically installs embedded components": "setupBundledComponentsAsync(context" in text["integration"] and "Installing embedded Bionic runtime from this APK" in text["integration"],
+    "Gradle preserves precompressed APK runtime assets": "noCompress 'txz', 'wcp'" in text["integration"],
+    "build stages all Bionic payloads into APK assets": "prepare-bionic-apk-assets.py" in text["prepare"] and "prepare-bionic-apk-assets.py" in text["asset_stager"],
     "automatic runtime setup manager exists": "setupRequiredComponentsAsync" in text["setup"],
     "automatic setup uses HTTPS only": '"https".equalsIgnoreCase(sourceUrl.getProtocol())' in text["setup"],
     "Bionic ImageFS uses primary and fallback HTTPS endpoints": "downloads.gamenative.app/imagefs_bionic.txz" in text["setup"] and "r2.dev/imagefs_bionic.txz" in text["setup"],
