@@ -1,26 +1,12 @@
 #!/usr/bin/env python3
-"""Integrate the manual Bionic ImageFS + ARM64EC Proton + FEXCore path.
-
-The default pinned app remains glibc/Box64. This script creates a separate
-Bionic image root and a separate launcher path; it never wraps ARM64EC Wine in
-Box64 and never changes existing containers' ABI.
-"""
+"""Integrate the Bionic ARM64EC/FEXCore path into the pinned official Winlator app."""
 from pathlib import Path
 import shutil
-import re
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "upstream" / "winlator" / "app"
 JAVA = APP / "app/src/main/java/com/winlator"
 RES = APP / "app/src/main/res"
-SOURCES = [
-    (ROOT / "bionic-runtime/src/com/winlator/core/BionicRuntimeInstaller.java",
-     JAVA / "core/BionicRuntimeInstaller.java"),
-    (ROOT / "bionic-runtime/src/com/winlator/core/BionicFexCoreManager.java",
-     JAVA / "core/BionicFexCoreManager.java"),
-    (ROOT / "bionic-runtime/src/com/winlator/xenvironment/components/BionicProgramLauncherComponent.java",
-     JAVA / "xenvironment/components/BionicProgramLauncherComponent.java"),
-]
 
 def fail(message):
     raise SystemExit("ERROR: " + message)
@@ -39,30 +25,40 @@ def replace_method(source, signature, replacement, label):
         fail(f"{label}: method signature not found: {signature}")
     brace = source.find("{", start)
     if brace < 0:
-        fail(f"{label}: method body brace not found")
+        fail(f"{label}: method body not found")
     depth = 0
     in_string = False
-    escaped = False
     in_char = False
-    for i in range(brace, len(source)):
+    escaped = False
+    in_line_comment = False
+    in_block_comment = False
+    i = brace
+    while i < len(source):
         ch = source[i]
-        if in_string:
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+        elif in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 1
+        elif in_string or in_char:
             if escaped:
                 escaped = False
-            elif ch == "\\\\":
+            elif ch == chr(92):
                 escaped = True
-            elif ch == '"':
+            elif in_string and ch == '"':
                 in_string = False
-            continue
-        if in_char:
-            if escaped:
-                escaped = False
-            elif ch == "\\\\":
-                escaped = True
-            elif ch == "'":
+            elif in_char and ch == "'":
                 in_char = False
-            continue
-        if ch == '"':
+        elif ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 1
+        elif ch == '"':
             in_string = True
         elif ch == "'":
             in_char = True
@@ -72,71 +68,128 @@ def replace_method(source, signature, replacement, label):
             depth -= 1
             if depth == 0:
                 return source[:start] + replacement + source[i + 1:]
-    fail(f"{label}: unmatched method braces")
+        i += 1
+    fail(f"{label}: unable to find method end")
 
-for source, destination in SOURCES:
+# Copy the independently testable runtime pipeline and native launch components.
+for source, destination in (
+    (ROOT / "bionic-runtime/src/com/winlator/core/BionicRuntimeInstaller.java",
+     JAVA / "core/BionicRuntimeInstaller.java"),
+    (ROOT / "bionic-runtime/src/com/winlator/core/BionicFexCoreManager.java",
+     JAVA / "core/BionicFexCoreManager.java"),
+    (ROOT / "bionic-runtime/src/com/winlator/xenvironment/components/BionicProgramLauncherComponent.java",
+     JAVA / "xenvironment/components/BionicProgramLauncherComponent.java"),
+):
     if not source.is_file():
-        fail(f"missing project integration source: {source}")
+        fail(f"missing integration input: {source}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, destination)
 
-# 1) Keep the existing glibc RootFS intact and introduce a separate Bionic tree.
-rootfs_file = JAVA / "xenvironment/RootFS.java"
-rootfs = rootfs_file.read_text(encoding="utf-8")
-rootfs = replace_once(
-    rootfs,
-    "    private final File rootDir;\\n    private String winePath = \\"/opt/wine\\";\\n",
-    "    private static volatile boolean activeBionic = false;\\n    private final File rootDir;\\n    private final boolean bionic;\\n    private String winePath = \\"/opt/wine\\";\\n",
-    "RootFS variant fields",
-)
-rootfs = replace_once(
-    rootfs,
-    "    private RootFS(File rootDir) {\\n        this.rootDir = rootDir;\\n    }\\n\\n    public static RootFS find(Context context) {\\n        File legacyDir = new File(context.getFilesDir(), \\"imagefs\\");\\n        File rootDir = new File(context.getFilesDir(), \\"rootfs\\");\\n        if (legacyDir.isDirectory()) legacyDir.renameTo(rootDir);\\n        return new RootFS(rootDir);\\n    }",
-    "    private RootFS(File rootDir, boolean bionic) {\\n        this.rootDir = rootDir;\\n        this.bionic = bionic;\\n    }\\n\\n    public static void setActiveVariant(boolean bionic) { activeBionic = bionic; }\\n\\n    public static RootFS find(Context context) { return find(context, activeBionic); }\\n\\n    public static RootFS find(Context context, boolean bionic) {\\n        if (bionic) return new RootFS(new File(context.getFilesDir(), \\"bionic-imagefs\\"), true);\\n        File legacyDir = new File(context.getFilesDir(), \\"imagefs\\");\\n        File rootDir = new File(context.getFilesDir(), \\"rootfs\\");\\n        if (legacyDir.isDirectory()) legacyDir.renameTo(rootDir);\\n        return new RootFS(rootDir, false);\\n    }\\n\\n    public boolean isBionic() { return bionic; }",
-    "RootFS separate Bionic root selection",
-)
-rootfs_file.write_text(rootfs, encoding="utf-8")
+# RootFS: the Bionic userland is a second private tree, never replacing glibc RootFS.
+path = JAVA / "xenvironment/RootFS.java"
+s = path.read_text(encoding="utf-8")
+s = replace_once(s, """    private final File rootDir;
+    private String winePath = "/opt/wine";
 
-# 2) Persist execution ABI and FEXCore options per container. Old configs default to glibc.
-container_file = JAVA / "container/Container.java"
-container = container_file.read_text(encoding="utf-8")
-container = replace_once(
-    container,
-    '    private String wineVersion = WineInfo.MAIN_WINE_INFO.identifier();\\n',
-    '    private String wineVersion = WineInfo.MAIN_WINE_INFO.identifier();\\n    private String containerVariant = "glibc";\\n    private String fexcoreVersion = "2611";\\n    private String fexcorePreset = "INTERMEDIATE";\\n',
-    "Container variant fields",
-)
-container = replace_once(
-    container,
-    "    public void setWineVersion(String wineVersion) {\\n        this.wineVersion = wineVersion;\\n    }\\n",
-    "    public void setWineVersion(String wineVersion) {\\n        this.wineVersion = wineVersion;\\n    }\\n\\n    public String getContainerVariant() { return containerVariant; }\\n    public boolean isBionic() { return \\"bionic\\".equalsIgnoreCase(containerVariant); }\\n    public void setContainerVariant(String value) { containerVariant = \\"bionic\\".equalsIgnoreCase(value) ? \\"bionic\\" : \\"glibc\\"; }\\n    public String getFexCoreVersion() { return fexcoreVersion; }\\n    public void setFexCoreVersion(String value) { if (value != null && value.matches(\\"[0-9]{4}\\")) fexcoreVersion = value; }\\n    public String getFexCorePreset() { return fexcorePreset; }\\n    public void setFexCorePreset(String value) { if (value != null) fexcorePreset = value; }\\n",
-    "Container variant accessors",
-)
-container = replace_once(
-    container,
-    '            data.put("extraData", extraData);\\n\\n            if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);',
-    '            data.put("extraData", extraData);\\n            data.put("containerVariant", containerVariant);\\n            data.put("fexcoreVersion", fexcoreVersion);\\n            data.put("fexcorePreset", fexcorePreset);\\n\\n            if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);',
-    "Container variant persistence",
-)
-container = replace_once(
-    container,
-    '                case "wineVersion" :\\n                    setWineVersion(data.getString(key));\\n                    break;',
-    '                case "wineVersion" :\\n                    setWineVersion(data.getString(key));\\n                    break;\\n                case "containerVariant" :\\n                    setContainerVariant(data.getString(key));\\n                    break;\\n                case "fexcoreVersion" :\\n                    setFexCoreVersion(data.getString(key));\\n                    break;\\n                case "fexcorePreset" :\\n                    setFexCorePreset(data.getString(key));\\n                    break;',
-    "Container variant load",
-)
-container_file.write_text(container, encoding="utf-8")
+    private RootFS(File rootDir) {
+        this.rootDir = rootDir;
+    }
 
-# 3) Manage container folders under their own ImageFS roots.
-manager_file = JAVA / "container/ContainerManager.java"
-manager = manager_file.read_text(encoding="utf-8")
-manager = replace_once(manager, "    private final File homeDir;\\n", "    private final File glibcHomeDir;\\n    private final File bionicHomeDir;\\n", "ContainerManager home roots")
-manager = replace_method(manager, "    public ContainerManager(Context context)", """    public ContainerManager(Context context) {
+    public static RootFS find(Context context) {
+        File legacyDir = new File(context.getFilesDir(), "imagefs");
+        File rootDir = new File(context.getFilesDir(), "rootfs");
+        if (legacyDir.isDirectory()) legacyDir.renameTo(rootDir);
+        return new RootFS(rootDir);
+    }""", """    private static volatile boolean activeBionic = false;
+    private final File rootDir;
+    private final boolean bionic;
+    private String winePath = "/opt/wine";
+
+    private RootFS(File rootDir, boolean bionic) {
+        this.rootDir = rootDir;
+        this.bionic = bionic;
+    }
+
+    public static void setActiveVariant(boolean bionic) { activeBionic = bionic; }
+
+    public static RootFS find(Context context) { return find(context, activeBionic); }
+
+    public static RootFS find(Context context, boolean bionic) {
+        if (bionic) return new RootFS(new File(context.getFilesDir(), "bionic-imagefs"), true);
+        File legacyDir = new File(context.getFilesDir(), "imagefs");
+        File rootDir = new File(context.getFilesDir(), "rootfs");
+        if (legacyDir.isDirectory()) legacyDir.renameTo(rootDir);
+        return new RootFS(rootDir, false);
+    }
+
+    public boolean isBionic() { return bionic; }""", "RootFS Bionic variant")
+path.write_text(s, encoding="utf-8")
+
+# Container: persist variant + translator-specific FEXCore settings. Old configs stay glibc.
+path = JAVA / "container/Container.java"
+s = path.read_text(encoding="utf-8")
+s = replace_once(s,
+    '    private String wineVersion = WineInfo.MAIN_WINE_INFO.identifier();\n',
+    '    private String wineVersion = WineInfo.MAIN_WINE_INFO.identifier();\n'
+    '    private String containerVariant = "glibc";\n'
+    '    private String fexcoreVersion = "2611";\n'
+    '    private String fexcorePreset = "INTERMEDIATE";\n',
+    "Container variant fields")
+s = replace_once(s, """    public void setWineVersion(String wineVersion) {
+        this.wineVersion = wineVersion;
+    }
+""", """    public void setWineVersion(String wineVersion) {
+        this.wineVersion = wineVersion;
+    }
+
+    public String getContainerVariant() { return containerVariant; }
+    public boolean isBionic() { return "bionic".equalsIgnoreCase(containerVariant); }
+    public void setContainerVariant(String value) {
+        containerVariant = "bionic".equalsIgnoreCase(value) ? "bionic" : "glibc";
+    }
+    public String getFexCoreVersion() { return fexcoreVersion; }
+    public void setFexCoreVersion(String value) {
+        if (value != null && value.matches("[0-9]{4}")) fexcoreVersion = value;
+    }
+    public String getFexCorePreset() { return fexcorePreset; }
+    public void setFexCorePreset(String value) {
+        if (value != null && value.matches("STABILITY|COMPATIBILITY|INTERMEDIATE|PERFORMANCE|EXTREME"))
+            fexcorePreset = value;
+    }
+""", "Container variant getters/setters")
+s = replace_once(s,
+    '            data.put("extraData", extraData);\n\n            if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);',
+    '            data.put("extraData", extraData);\n'
+    '            data.put("containerVariant", containerVariant);\n'
+    '            data.put("fexcoreVersion", fexcoreVersion);\n'
+    '            data.put("fexcorePreset", fexcorePreset);\n\n'
+    '            if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);',
+    "Container variant save")
+s = replace_once(s,
+    '                case "wineVersion" :\n                    setWineVersion(data.getString(key));\n                    break;',
+    '                case "wineVersion" :\n                    setWineVersion(data.getString(key));\n                    break;\n'
+    '                case "containerVariant" :\n                    setContainerVariant(data.getString(key));\n                    break;\n'
+    '                case "fexcoreVersion" :\n                    setFexCoreVersion(data.getString(key));\n                    break;\n'
+    '                case "fexcorePreset" :\n                    setFexCorePreset(data.getString(key));\n                    break;',
+    "Container variant load")
+path.write_text(s, encoding="utf-8")
+
+# ContainerManager: scan and activate two independent home roots; IDs remain globally unique.
+path = JAVA / "container/ContainerManager.java"
+s = path.read_text(encoding="utf-8")
+s = replace_once(s, "import com.winlator.core.Callback;\n",
+    "import com.winlator.core.Callback;\nimport com.winlator.core.BionicRuntimeInstaller;\n",
+    "ContainerManager Bionic import")
+s = replace_once(s, "    private final File homeDir;\n",
+    "    private final File glibcHomeDir;\n    private final File bionicHomeDir;\n",
+    "ContainerManager root fields")
+s = replace_method(s, "    public ContainerManager(Context context)", """    public ContainerManager(Context context) {
         this.context = context;
         glibcHomeDir = new File(RootFS.find(context, false).getRootDir(), "home");
         bionicHomeDir = new File(RootFS.find(context, true).getRootDir(), "home");
         loadContainers();
     }""", "ContainerManager constructor")
-manager = replace_method(manager, "    private void loadContainers()", """    private void loadContainers() {
+s = replace_method(s, "    private void loadContainers()", """    private void loadContainers() {
         containers.clear();
         maxContainerId = 0;
         scanContainerRoot(glibcHomeDir, false);
@@ -154,7 +207,7 @@ manager = replace_method(manager, "    private void loadContainers()", """    pr
                 container.setRootDir(file);
                 JSONObject data = new JSONObject(FileUtils.readString(container.getConfigFile()));
                 container.loadData(data);
-                // The filesystem containing the config is authoritative for old configs.
+                // The folder's image root is authoritative for configs created before this field existed.
                 container.setContainerVariant(bionic ? "bionic" : "glibc");
                 containers.add(container);
                 maxContainerId = Math.max(maxContainerId, id);
@@ -166,16 +219,16 @@ manager = replace_method(manager, "    private void loadContainers()", """    pr
 
     private File homeDirFor(Container container) {
         return container != null && container.isBionic() ? bionicHomeDir : glibcHomeDir;
-    }""", "ContainerManager load containers")
-manager = replace_method(manager, "    public void activateContainer(Container container)", """    public void activateContainer(Container container) {
-        File homeDir = homeDirFor(container);
-        container.setRootDir(new File(homeDir, RootFS.USER + "-" + container.id));
+    }""", "ContainerManager dual-root load")
+s = replace_method(s, "    public void activateContainer(Container container)", """    public void activateContainer(Container container) {
+        File home = homeDirFor(container);
+        container.setRootDir(new File(home, RootFS.USER + "-" + container.id));
         RootFS.setActiveVariant(container.isBionic());
-        File file = new File(homeDir, RootFS.USER);
-        file.delete();
-        FileUtils.symlink(RootFS.USER + "-" + container.id, file.getPath());
-    }""", "ContainerManager activate")
-manager = replace_method(manager, "    private Container createContainer(JSONObject data)", """    private Container createContainer(JSONObject data) {
+        File userLink = new File(home, RootFS.USER);
+        userLink.delete();
+        FileUtils.symlink(RootFS.USER + "-" + container.id, userLink.getPath());
+    }""", "ContainerManager activate variant")
+s = replace_method(s, "    private Container createContainer(JSONObject data)", """    private Container createContainer(JSONObject data) {
         try {
             boolean bionic = "bionic".equalsIgnoreCase(data.optString("containerVariant", "glibc"));
             File home = bionic ? bionicHomeDir : glibcHomeDir;
@@ -198,13 +251,13 @@ manager = replace_method(manager, "    private Container createContainer(JSONObj
                         && runtimeWine != null && runtimeWine.isFile()
                         && BionicRuntimeInstaller.extractPrefixPack(context, runtimeId, containerDir)
                         && BionicRuntimeInstaller.stageFexCore(context, container.getFexCoreVersion(), containerDir);
-                // Mali-safe initial profile: Android's OpenGL ES path, no Adreno Turnip/Vortek layer,
-                // and Wine's built-in OpenGL path until Vulkan features are probed on-device.
+                // First Bionic profile is Mali-safe: system GLES/OpenGL + WineD3D.
+                // Vulkan wrappers remain unavailable until the runtime's Vulkan features are probed.
                 container.setGraphicsDriver(GraphicsDrivers.GLADIO + "," + GraphicsDrivers.GLADIO);
                 container.setDXWrapper(DXWrappers.WINED3D);
             } else {
-                boolean isMainWineVersion = !data.has("wineVersion") || WineInfo.isMainWineVersion(data.getString("wineVersion"));
-                if (!isMainWineVersion) container.setWineVersion(data.getString("wineVersion"));
+                boolean mainWine = !data.has("wineVersion") || WineInfo.isMainWineVersion(data.getString("wineVersion"));
+                if (!mainWine) container.setWineVersion(data.getString("wineVersion"));
                 patternReady = extractContainerPatternFile(container.getWineVersion(), containerDir);
             }
 
@@ -220,8 +273,8 @@ manager = replace_method(manager, "    private Container createContainer(JSONObj
             android.util.Log.e("ContainerManager", "Container creation failed", e);
         }
         return null;
-    }""", "ContainerManager create")
-manager = replace_method(manager, "    private void duplicateContainer(Container srcContainer)", """    private void duplicateContainer(Container srcContainer) {
+    }""", "ContainerManager create dual runtime")
+s = replace_method(s, "    private void duplicateContainer(Container srcContainer)", """    private void duplicateContainer(Container srcContainer) {
         int id = maxContainerId + 1;
         File dstDir = new File(homeDirFor(srcContainer), RootFS.USER + "-" + id);
         if (!dstDir.mkdirs()) return;
@@ -256,75 +309,89 @@ manager = replace_method(manager, "    private void duplicateContainer(Container
         dst.saveData();
         maxContainerId++;
         containers.add(dst);
-    }""", "ContainerManager duplicate")
-manager = manager.replace("new File(RootFS.find(context).getRootDir(), \"/opt/wine/lib/wine/\"+srcName)",
-                          "new File(RootFS.find(context, false).getRootDir(), \"/opt/wine/lib/wine/\"+srcName)")
-manager_file.write_text(manager, encoding="utf-8")
+    }""", "ContainerManager duplicate dual runtime")
+s = s.replace('new File(RootFS.find(context).getRootDir(), "/opt/wine/lib/wine/"+srcName)',
+              'new File(RootFS.find(context, false).getRootDir(), "/opt/wine/lib/wine/"+srcName)')
+path.write_text(s, encoding="utf-8")
 
-# 4) Select root/launcher from the container's persisted variant.
-xserver_file = JAVA / "XServerDisplayActivity.java"
-xserver = xserver_file.read_text(encoding="utf-8")
-xserver = replace_once(
-    xserver,
-    "            containerManager.activateContainer(container);\\n",
-    "            containerManager.activateContainer(container);\\n            rootFS = RootFS.find(this, container.isBionic());\\n",
-    "XServer active root selection",
-)
-xserver = replace_once(
-    xserver,
-    '            String wineVersion = container.getWineVersion();\\n            wineInfo = WineInfo.fromIdentifier(this, wineVersion);\\n\\n            if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);',
-    '            String wineVersion = container.getWineVersion();\\n            if (container.isBionic()) {\\n                File runtimeWine = BionicRuntimeInstaller.getRuntimeWine(this, wineVersion);\\n                if (runtimeWine == null || !runtimeWine.isFile()) {\\n                    AppUtils.showToast(this, "The selected ARM64EC Proton runtime is missing.");\\n                    finish();\\n                    return;\\n                }\\n                wineInfo = null;\\n                rootFS.setWinePath(runtimeWine.getParentFile().getParentFile().getAbsolutePath());\\n            } else {\\n                wineInfo = WineInfo.fromIdentifier(this, wineVersion);\\n                if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);\\n            }',
-    "XServer runtime resolver",
-)
-xserver = replace_once(
-    xserver,
-    "    private void setupWineSystemFiles() {\\n        String appVersion = String.valueOf(AppUtils.getVersionCode(this));\\n",
-    "    private void setupWineSystemFiles() {\\n        if (container != null && container.isBionic()) {\\n            // ARM64EC Proton prefixes are generated from the selected runtime's own prefixPack.\\n            // Do not inject glibc x86_64 DXVK/registry files into this ABI.\\n            container.putExtra(\\"appVersion\\", String.valueOf(AppUtils.getVersionCode(this)));\\n            container.putExtra(\\"rfsVersion\\", String.valueOf(rootFS.getVersion()));\\n            container.saveData();\\n            return;\\n        }\\n        String appVersion = String.valueOf(AppUtils.getVersionCode(this));\\n",
-    "XServer Bionic system-file guard",
-)
-# Replace guest launcher construction and wiring with an ABI-aware branch.
-xserver = replace_once(
-    xserver,
-    "        GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();",
-    "        boolean useBionicLauncher = container != null && container.isBionic();\\n        GuestProgramLauncherComponent guestProgramLauncherComponent = useBionicLauncher ? null : new GuestProgramLauncherComponent();\\n        BionicProgramLauncherComponent bionicProgramLauncherComponent = useBionicLauncher ? new BionicProgramLauncherComponent(container) : null;",
-    "XServer launcher dispatch declaration",
-)
-xserver = replace_once(
-    xserver,
-    "            guestProgramLauncherComponent.setGuestExecutable(guestExecutable);",
-    "            if (bionicProgramLauncherComponent != null) bionicProgramLauncherComponent.setGuestExecutable(guestExecutable);\\n            else guestProgramLauncherComponent.setGuestExecutable(guestExecutable);",
-    "XServer guest executable routing",
-)
-xserver = replace_once(
-    xserver,
-    "            guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra(\\"box64Preset\\", container.getBox64Preset()) : container.getBox64Preset());",
-    "            if (guestProgramLauncherComponent != null) guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra(\\"box64Preset\\", container.getBox64Preset()) : container.getBox64Preset());",
-    "XServer Box64 preset guard",
-)
-xserver = replace_once(
-    xserver,
-    "        if (graphicsDriver[0].equals(GraphicsDrivers.VORTEK)) {",
+# XServerDisplayActivity: select the proper root and never send ARM64EC Wine through Box64.
+path = JAVA / "XServerDisplayActivity.java"
+s = path.read_text(encoding="utf-8")
+s = replace_once(s, "import com.winlator.core.AppUtils;\n",
+    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\n",
+    "XServer Bionic runtime import")
+s = replace_once(s, "import com.winlator.xenvironment.components.GuestProgramLauncherComponent;\n",
+    "import com.winlator.xenvironment.components.GuestProgramLauncherComponent;\nimport com.winlator.xenvironment.components.BionicProgramLauncherComponent;\n",
+    "XServer Bionic launcher import")
+s = replace_once(s, "            containerManager.activateContainer(container);\n",
+    "            containerManager.activateContainer(container);\n            rootFS = RootFS.find(this, container.isBionic());\n",
+    "XServer choose container image root")
+s = replace_once(s, """            String wineVersion = container.getWineVersion();
+            wineInfo = WineInfo.fromIdentifier(this, wineVersion);
+
+            if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);""",
+    """            String wineVersion = container.getWineVersion();
+            if (container.isBionic()) {
+                File runtimeWine = BionicRuntimeInstaller.getRuntimeWine(this, wineVersion);
+                if (runtimeWine == null || !runtimeWine.isFile()) {
+                    AppUtils.showToast(this, "The selected ARM64EC Proton runtime is missing.");
+                    finish();
+                    return;
+                }
+                wineInfo = null;
+                rootFS.setWinePath(runtimeWine.getParentFile().getParentFile().getAbsolutePath());
+            } else {
+                wineInfo = WineInfo.fromIdentifier(this, wineVersion);
+                if (wineInfo != WineInfo.MAIN_WINE_INFO) rootFS.setWinePath(wineInfo.path);
+            }""",
+    "XServer resolve Bionic runtime")
+s = replace_once(s, """    private void setupWineSystemFiles() {
+        String appVersion = String.valueOf(AppUtils.getVersionCode(this));""",
+    """    private void setupWineSystemFiles() {
+        if (container != null && container.isBionic()) {
+            // This prefix came from the selected Proton WCP; don't inject glibc DXVK files.
+            container.putExtra("appVersion", String.valueOf(AppUtils.getVersionCode(this)));
+            container.putExtra("rfsVersion", String.valueOf(rootFS.getVersion()));
+            container.saveData();
+            return;
+        }
+        String appVersion = String.valueOf(AppUtils.getVersionCode(this));""",
+    "XServer prevent glibc prefix patches")
+s = replace_once(s, "        GuestProgramLauncherComponent guestProgramLauncherComponent = new GuestProgramLauncherComponent();",
+    """        boolean useBionicLauncher = container != null && container.isBionic();
+        GuestProgramLauncherComponent guestProgramLauncherComponent = useBionicLauncher ? null : new GuestProgramLauncherComponent();
+        BionicProgramLauncherComponent bionicProgramLauncherComponent = useBionicLauncher ? new BionicProgramLauncherComponent(container) : null;""",
+    "XServer dual launcher declaration")
+s = replace_once(s, "            guestProgramLauncherComponent.setGuestExecutable(guestExecutable);",
+    """            if (bionicProgramLauncherComponent != null) bionicProgramLauncherComponent.setGuestExecutable(guestExecutable);
+            else guestProgramLauncherComponent.setGuestExecutable(guestExecutable);""",
+    "XServer route guest command")
+s = replace_once(s,
+    '            guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());',
+    '            if (guestProgramLauncherComponent != null) guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());',
+    "XServer don't read Box64 preset for ARM64EC")
+s = replace_once(s, "        if (graphicsDriver[0].equals(GraphicsDrivers.VORTEK)) {",
     "        if ((container == null || !container.isBionic()) && graphicsDriver[0].equals(GraphicsDrivers.VORTEK)) {",
-    "Disable Vortek for initial Bionic OpenGL path",
-)
-xserver = replace_once(
-    xserver,
-    "        if (graphicsDriver[1].equals(GraphicsDrivers.VIRGL)) {",
+    "Bionic disables unvalidated Vortek path")
+s = replace_once(s, "        if (graphicsDriver[1].equals(GraphicsDrivers.VIRGL)) {",
     "        if ((container == null || !container.isBionic()) && graphicsDriver[1].equals(GraphicsDrivers.VIRGL)) {",
-    "Disable VirGL unless installed/validated for Bionic",
-)
-xserver = replace_once(
-    xserver,
-    "        guestProgramLauncherComponent.setEnvVars(envVars);\\n        guestProgramLauncherComponent.setTerminationCallback((status) -> exit());\\n        environment.addComponent(guestProgramLauncherComponent);",
-    "        if (bionicProgramLauncherComponent != null) {\\n            bionicProgramLauncherComponent.setEnvVars(envVars);\\n            bionicProgramLauncherComponent.setTerminationCallback((status) -> exit());\\n            environment.addComponent(bionicProgramLauncherComponent);\\n        } else {\\n            guestProgramLauncherComponent.setEnvVars(envVars);\\n            guestProgramLauncherComponent.setTerminationCallback((status) -> exit());\\n            environment.addComponent(guestProgramLauncherComponent);\\n        }",
-    "XServer final launcher attachment",
-)
-xserver = replace_once(
-    xserver,
-    "    private void exit() {\\n        winHandler.stop();",
-    "    private void exit() {\\n        winHandler.stop();\\n        RootFS.setActiveVariant(false);",
-    "Reset active root after session",
-)
-xserver_file.write_text(xserver, encoding="utf-8")
+    "Bionic disables unvalidated VirGL path")
+s = replace_once(s, """        guestProgramLauncherComponent.setEnvVars(envVars);
+        guestProgramLauncherComponent.setTerminationCallback((status) -> exit());
+        environment.addComponent(guestProgramLauncherComponent);""",
+    """        if (bionicProgramLauncherComponent != null) {
+            bionicProgramLauncherComponent.setEnvVars(envVars);
+            bionicProgramLauncherComponent.setTerminationCallback((status) -> exit());
+            environment.addComponent(bionicProgramLauncherComponent);
+        } else {
+            guestProgramLauncherComponent.setEnvVars(envVars);
+            guestProgramLauncherComponent.setTerminationCallback((status) -> exit());
+            environment.addComponent(guestProgramLauncherComponent);
+        }""",
+    "XServer attach correct launcher")
+s = replace_once(s, "    private void exit() {\n        winHandler.stop();",
+    "    private void exit() {\n        winHandler.stop();\n        RootFS.setActiveVariant(false);",
+    "XServer reset active RootFS")
+path.write_text(s, encoding="utf-8")
 
-print("Integrated Bionic filesystem selection, per-container ABI storage, prefix creation, and native Proton/FEXCore launch dispatch.")
+print("Integrated separate Bionic roots, per-container ABI persistence, Proton prefix creation and the native FEXCore launcher.")
