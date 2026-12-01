@@ -37,6 +37,7 @@ python3 "$MULTI_RUNTIME_INTEGRATION"
 python3 "$ROOT_DIR/scripts/integrate-extreme-presets.py"
 python3 "$ROOT_DIR/scripts/integrate-bionic-runtime.py"
 python3 "$ROOT_DIR/scripts/validate-runtime-matrix.py" --self-test
+python3 "$ROOT_DIR/scripts/prepare-bionic-apk-assets.py"
 
 APP_JAVA="$APP_DIR/app/src/main/java/com/winlator"
 grep -q 'detectWineArchiveType' "$APP_JAVA/core/WineInstaller.java" \
@@ -62,5 +63,5 @@ grep -q 'public static final String DEFAULT = INTERMEDIATE;' \
   "$APP_DIR/app/src/main/java/com/winlator/box64/Box64Preset.java" \
   || fail "Box64 default patch verification failed"
 
-echo "Prepared pinned upstream Winlator source with optional multi-runtime Wine management."
-echo "Wine installation remains user-controlled and container runtime selection uses installed versions."
+echo "Prepared pinned upstream Winlator source with embedded Bionic runtime assets."
+echo "Bionic ImageFS, Proton ARM64EC and FEXCore are packaged inside the APK; runtime setup is offline."
