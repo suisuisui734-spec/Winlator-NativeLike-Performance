@@ -87,7 +87,7 @@ for source, destination in (
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, destination)
 
-# RootFS: the Bionic userland is a second private tree, never replacing glibc RootFS.
+# RootFS: one active Bionic ImageFS for the entire ARM64EC build.
 path = JAVA / "xenvironment/RootFS.java"
 s = path.read_text(encoding="utf-8")
 s = replace_once(s, """    private final File rootDir;
@@ -102,92 +102,72 @@ s = replace_once(s, """    private final File rootDir;
         File rootDir = new File(context.getFilesDir(), "rootfs");
         if (legacyDir.isDirectory()) legacyDir.renameTo(rootDir);
         return new RootFS(rootDir);
-    }""", """    private static volatile boolean activeBionic = false;
-    private final File rootDir;
-    private final boolean bionic;
+    }""", """    private final File rootDir;
     private String winePath = "/opt/wine";
 
-    private RootFS(File rootDir, boolean bionic) {
+    private RootFS(File rootDir) {
         this.rootDir = rootDir;
-        this.bionic = bionic;
     }
 
-    public static void setActiveVariant(boolean bionic) { activeBionic = bionic; }
-
-    public static RootFS find(Context context) { return find(context, activeBionic); }
-
-    public static RootFS find(Context context, boolean bionic) {
-        if (bionic) return new RootFS(new File(context.getFilesDir(), "bionic-imagefs"), true);
-        File legacyDir = new File(context.getFilesDir(), "imagefs");
-        File rootDir = new File(context.getFilesDir(), "rootfs");
-        if (legacyDir.isDirectory()) legacyDir.renameTo(rootDir);
-        return new RootFS(rootDir, false);
+    public static RootFS find(Context context) {
+        return new RootFS(new File(context.getFilesDir(), "bionic-imagefs"));
     }
 
-    public boolean isBionic() { return bionic; }""", "RootFS Bionic variant")
+    public boolean isBionic() { return true; }""", "RootFS single Bionic image")
+s = replace_once(s, """    public boolean isValid() {
+        return rootDir.isDirectory() && getRFSVersionFile().exists();
+    }""", """    public boolean isValid() {
+        File marker = new File(rootDir, ".winlator/.variant");
+        return rootDir.isDirectory() && marker.isFile()
+                && "bionic".equals(FileUtils.readString(marker).trim())
+                && getRFSVersionFile().isFile()
+                && new File(rootDir, "usr/bin").isDirectory()
+                && new File(rootDir, "usr/lib").isDirectory();
+    }""", "RootFS Bionic readiness")
+s = replace_once(s, """    public File getInstalledWineDir() {
+        return new File(rootDir, "/opt/installed-wine");
+    }
+
+    public File getTmpDir() {
+        return new File(rootDir, "/tmp");
+    }
+
+    public File getLibDir() {
+        return new File(rootDir, "/usr/lib");
+    }""", """    public File getInstalledWineDir() {
+        return new File(rootDir, "opt/installed-wine");
+    }
+
+    public File getTmpDir() {
+        return new File(rootDir, "tmp");
+    }
+
+    public File getLibDir() {
+        return new File(rootDir, "usr/lib");
+    }""", "RootFS relative paths")
 path.write_text(s, encoding="utf-8")
 
-# Container: persist variant + translator-specific FEXCore settings. Old configs stay glibc.
+# All containers belong to the one bundled Bionic/Proton root.
 path = JAVA / "container/Container.java"
 s = path.read_text(encoding="utf-8")
-s = replace_once(s,
-    '    private String wineVersion = WineInfo.MAIN_WINE_INFO.identifier();\n',
-    '    private String wineVersion = WineInfo.MAIN_WINE_INFO.identifier();\n'
-    '    private String containerVariant = "glibc";\n'
-    '    private String fexcoreVersion = "2611";\n'
-    '    private String fexcorePreset = "INTERMEDIATE";\n',
-    "Container variant fields")
-s = replace_once(s, """    public void setWineVersion(String wineVersion) {
-        this.wineVersion = wineVersion;
-    }
-""", """    public void setWineVersion(String wineVersion) {
-        this.wineVersion = wineVersion;
-    }
-
-    public String getContainerVariant() { return containerVariant; }
-    public boolean isBionic() { return "bionic".equalsIgnoreCase(containerVariant); }
-    public void setContainerVariant(String value) {
+s = replace_once(s, '    private String containerVariant = "glibc";\n',
+    '    private String containerVariant = "bionic";\n', "Container default ABI")
+s = replace_once(s, """    public void setContainerVariant(String value) {
         containerVariant = "bionic".equalsIgnoreCase(value) ? "bionic" : "glibc";
-    }
-    public String getFexCoreVersion() { return fexcoreVersion; }
-    public void setFexCoreVersion(String value) {
-        if (value != null && value.matches("[0-9]{4}")) fexcoreVersion = value;
-    }
-    public String getFexCorePreset() { return fexcorePreset; }
-    public void setFexCorePreset(String value) {
-        if (value != null && value.matches("STABILITY|COMPATIBILITY|INTERMEDIATE|PERFORMANCE|EXTREME"))
-            fexcorePreset = value;
-    }
-""", "Container variant getters/setters")
-s = replace_once(s,
-    '            data.put("extraData", extraData);\n\n            if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);',
-    '            data.put("extraData", extraData);\n'
-    '            data.put("containerVariant", containerVariant);\n'
-    '            data.put("fexcoreVersion", fexcoreVersion);\n'
-    '            data.put("fexcorePreset", fexcorePreset);\n\n'
-    '            if (!WineInfo.isMainWineVersion(wineVersion)) data.put("wineVersion", wineVersion);',
-    "Container variant save")
-s = replace_once(s,
-    '                case "wineVersion" :\n                    setWineVersion(data.getString(key));\n                    break;',
-    '                case "wineVersion" :\n                    setWineVersion(data.getString(key));\n                    break;\n'
-    '                case "containerVariant" :\n                    setContainerVariant(data.getString(key));\n                    break;\n'
-    '                case "fexcoreVersion" :\n                    setFexCoreVersion(data.getString(key));\n                    break;\n'
-    '                case "fexcorePreset" :\n                    setFexCorePreset(data.getString(key));\n                    break;',
-    "Container variant load")
+    }""", """    public void setContainerVariant(String value) {
+        containerVariant = "bionic";
+    }""", "Container ABI locked to Bionic")
 path.write_text(s, encoding="utf-8")
 
-# ContainerManager: scan and activate two independent home roots; IDs remain globally unique.
+# One homeDir and one xuser-N lifecycle, matching Winlator MODs.
 path = JAVA / "container/ContainerManager.java"
 s = path.read_text(encoding="utf-8")
 s = replace_once(s, "import com.winlator.core.Callback;\n",
     "import com.winlator.core.Callback;\nimport com.winlator.core.BionicRuntimeInstaller;\n",
-    "ContainerManager Bionic import")
-s = replace_once(s, "    private final File homeDir;\n",
-    "    private final File glibcHomeDir;\n    private final File bionicHomeDir;\n",
-    "ContainerManager root fields")
+    "ContainerManager runtime import")
 s = replace_once(s, "    private int maxContainerId = 0;\n",
     "    private int maxContainerId = 0;\n    private volatile String lastCreateError = \"\";\n",
-    "ContainerManager last creation error")
+    "ContainerManager error state")
 s = replace_once(s, """    public ArrayList<Container> getContainers() {
         return containers;
     }""", """    public ArrayList<Container> getContainers() {
@@ -196,108 +176,94 @@ s = replace_once(s, """    public ArrayList<Container> getContainers() {
 
     public String getLastCreateError() { return lastCreateError; }
     public void reloadContainers() { loadContainers(); }""",
-    "ContainerManager diagnostic and reload API")
+    "ContainerManager reload API")
 s = replace_method(s, "    public ContainerManager(Context context)", """    public ContainerManager(Context context) {
         this.context = context;
-        glibcHomeDir = new File(RootFS.find(context, false).getRootDir(), "home");
-        bionicHomeDir = new File(RootFS.find(context, true).getRootDir(), "home");
+        homeDir = new File(RootFS.find(context).getRootDir(), "home");
+        if (!homeDir.isDirectory()) homeDir.mkdirs();
         loadContainers();
-    }""", "ContainerManager constructor")
+    }""", "ContainerManager one-root constructor")
 s = replace_method(s, "    private void loadContainers()", """    private void loadContainers() {
         containers.clear();
         maxContainerId = 0;
-        scanContainerRoot(glibcHomeDir, false);
-        scanContainerRoot(bionicHomeDir, true);
-    }
-
-    private void scanContainerRoot(File home, boolean bionic) {
-        File[] files = home.listFiles();
+        File[] files = homeDir.listFiles();
         if (files == null) return;
+
         for (File file : files) {
             if (!file.isDirectory() || !file.getName().startsWith(RootFS.USER + "-")) continue;
             try {
                 int id = Integer.parseInt(file.getName().substring((RootFS.USER + "-").length()));
                 Container container = new Container(id);
                 container.setRootDir(file);
-                JSONObject data = new JSONObject(FileUtils.readString(container.getConfigFile()));
+                File configFile = container.getConfigFile();
+                if (!configFile.isFile()) continue;
+                JSONObject data = new JSONObject(FileUtils.readString(configFile));
                 container.loadData(data);
-                // The folder's image root is authoritative for configs created before this field existed.
-                container.setContainerVariant(bionic ? "bionic" : "glibc");
+                container.setContainerVariant("bionic");
                 containers.add(container);
                 maxContainerId = Math.max(maxContainerId, id);
             } catch (Exception e) {
                 android.util.Log.e("ContainerManager", "Unable to load container " + file, e);
             }
         }
-    }
-
-    private File homeDirFor(Container container) {
-        return container != null && container.isBionic() ? bionicHomeDir : glibcHomeDir;
-    }""", "ContainerManager dual-root load")
-s = replace_method(s, "    public void activateContainer(Container container)", """    public void activateContainer(Container container) {
-        File home = homeDirFor(container);
-        container.setRootDir(new File(home, RootFS.USER + "-" + container.id));
-        RootFS.setActiveVariant(container.isBionic());
-        File userLink = new File(home, RootFS.USER);
-        userLink.delete();
-        FileUtils.symlink(RootFS.USER + "-" + container.id, userLink.getPath());
-    }""", "ContainerManager activate variant")
+    }""", "ContainerManager one-root scan")
 s = replace_method(s, "    private Container createContainer(JSONObject data)", """    private Container createContainer(JSONObject data) {
         File containerDir = null;
         lastCreateError = "";
         try {
-            boolean bionic = "bionic".equalsIgnoreCase(data.optString("containerVariant", "glibc"));
-            File home = bionic ? bionicHomeDir : glibcHomeDir;
-            if (!home.isDirectory() && !home.mkdirs())
-                return failContainerCreation(null, "Cannot create container home directory: " + home);
+            if (!RootFS.find(context).isValid() || !BionicRuntimeInstaller.isImageFsReady(context))
+                return failContainerCreation(null, "Embedded Bionic ImageFS is not ready.");
+
+            ArrayList<String> protonIds = BionicRuntimeInstaller.getInstalledProtonIds(context);
+            if (protonIds.isEmpty())
+                return failContainerCreation(null, "Proton ARM64EC 11.0-14.1 is not installed.");
+            if (!BionicRuntimeInstaller.getInstalledFexCoreVersions(context).contains("2611"))
+                return failContainerCreation(null, "FEXCore 2611 is not installed.");
 
             int id = maxContainerId + 1;
-            String folderName;
-            do {
-                folderName = RootFS.USER + "-" + id;
-                id++;
-            } while (new File(glibcHomeDir, folderName).exists()
-                    || new File(bionicHomeDir, folderName).exists());
-            id--;
-
+            while (new File(homeDir, RootFS.USER + "-" + id).exists()) id++;
             data.put("id", id);
-            data.put("containerVariant", bionic ? "bionic" : "glibc");
-            containerDir = new File(home, RootFS.USER + "-" + id);
+            data.put("containerVariant", "bionic");
+
+            String runtimeId = data.optString("wineVersion", "");
+            if (runtimeId.isEmpty() || !protonIds.contains(runtimeId)) runtimeId = protonIds.get(0);
+            data.put("wineVersion", runtimeId);
+            data.put("fexcoreVersion", "2611");
+            data.put("fexcorePreset", "INTERMEDIATE");
+            data.put("graphicsDriver", GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
+            data.put("dxwrapper", DXWrappers.WINED3D);
+
+            if (!homeDir.isDirectory() && !homeDir.mkdirs())
+                return failContainerCreation(null, "Cannot create the ImageFS home directory.");
+
+            containerDir = new File(homeDir, RootFS.USER + "-" + id);
             if (!containerDir.mkdirs())
                 return failContainerCreation(containerDir, "Cannot create container directory: " + containerDir);
 
             Container container = new Container(id);
             container.setRootDir(containerDir);
             container.loadData(data);
-            container.setContainerVariant(bionic ? "bionic" : "glibc");
+            container.setContainerVariant("bionic");
+            container.setWineVersion(runtimeId);
+            container.setFexCoreVersion("2611");
+            container.setFexCorePreset("INTERMEDIATE");
+            container.setGraphicsDriver(GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
+            container.setDXWrapper(DXWrappers.WINED3D);
 
-            if (bionic) {
-                String runtimeId = container.getWineVersion();
-                if (!BionicRuntimeInstaller.isImageFsReady(context))
-                    return failContainerCreation(containerDir, "Bionic ImageFS is not ready.");
-                File runtimeWine = BionicRuntimeInstaller.getRuntimeWine(context, runtimeId);
-                if (runtimeWine == null || !runtimeWine.isFile())
-                    return failContainerCreation(containerDir, "The selected Proton ARM64EC runtime is missing or invalid: " + runtimeId);
-                if (!extractContainerPatternFile(WineInfo.MAIN_WINE_INFO.identifier(), containerDir))
-                    return failContainerCreation(containerDir, "Could not extract Winlator's container pattern.");
-                if (!BionicRuntimeInstaller.extractPrefixPack(context, runtimeId, containerDir))
-                    return failContainerCreation(containerDir, "Could not extract the Proton prefix pack.");
-                if (!BionicRuntimeInstaller.stageFexCore(context, container.getFexCoreVersion(), containerDir))
-                    return failContainerCreation(containerDir, "Could not install FEXCore " + container.getFexCoreVersion() + " into the container.");
+            // MOD-style creation: extract the standard support pattern into xuser-N.
+            if (!TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD,
+                    context, "container_pattern.tzst", containerDir))
+                return failContainerCreation(containerDir, "Could not extract the official container pattern.");
 
-                container.setGraphicsDriver(GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
-                container.setDXWrapper(DXWrappers.WINED3D);
-            } else {
-                boolean mainWine = !data.has("wineVersion")
-                        || WineInfo.isMainWineVersion(data.getString("wineVersion"));
-                if (!mainWine) container.setWineVersion(data.getString("wineVersion"));
-                if (!extractContainerPatternFile(container.getWineVersion(), containerDir))
-                    return failContainerCreation(containerDir, "Could not extract the selected Wine container pattern.");
-            }
+            if (!BionicRuntimeInstaller.extractPrefixPack(context, runtimeId, containerDir))
+                return failContainerCreation(containerDir, "Could not extract the Proton ARM64EC prefix pack.");
+            if (!BionicRuntimeInstaller.stageFexCore(context, "2611", containerDir))
+                return failContainerCreation(containerDir, "Could not stage FEXCore 2611 into the container.");
 
             container.saveData();
-            if (!container.getConfigFile().isFile())
+            if (!container.getConfigFile().isFile() || container.getConfigFile().length() == 0L)
                 return failContainerCreation(containerDir, "Container configuration could not be saved.");
+
             maxContainerId = id;
             containers.add(container);
             return container;
@@ -314,71 +280,35 @@ s = replace_method(s, "    private Container createContainer(JSONObject data)", 
         android.util.Log.e("ContainerManager", "Container creation failed: " + lastCreateError);
         if (containerDir != null && containerDir.exists()) FileUtils.delete(containerDir);
         return null;
-    }""", "ContainerManager create dual runtime with diagnostics")
-s = replace_method(s, "    private void duplicateContainer(Container srcContainer)", """    private void duplicateContainer(Container srcContainer) {
-        int id = maxContainerId + 1;
-        File dstDir = new File(homeDirFor(srcContainer), RootFS.USER + "-" + id);
-        if (!dstDir.mkdirs()) return;
-        if (!FileUtils.copy(srcContainer.getRootDir(), dstDir, (file) -> FileUtils.chmod(file, 0771))) {
-            FileUtils.delete(dstDir);
-            return;
-        }
-
-        Container dst = new Container(id);
-        dst.setRootDir(dstDir);
-        dst.setName(srcContainer.getName() + " (" + context.getString(R.string.copy) + ")");
-        dst.setScreenSize(srcContainer.getScreenSize());
-        dst.setEnvVars(srcContainer.getEnvVars());
-        dst.setCPUList(srcContainer.getCPUList());
-        dst.setCPUListWoW64(srcContainer.getCPUListWoW64());
-        dst.setGraphicsDriver(srcContainer.getGraphicsDriver());
-        dst.setGraphicsDriverConfig(srcContainer.getGraphicsDriverConfig());
-        dst.setDXWrapper(srcContainer.getDXWrapper());
-        dst.setDXWrapperConfig(srcContainer.getDXWrapperConfig());
-        dst.setAudioDriver(srcContainer.getAudioDriver());
-        dst.setAudioDriverConfig(srcContainer.getAudioDriverConfig());
-        dst.setWinComponents(srcContainer.getWinComponents());
-        dst.setDrives(srcContainer.getDrives());
-        dst.setHUDMode(srcContainer.getHUDMode());
-        dst.setStartupSelection(srcContainer.getStartupSelection());
-        dst.setBox64Preset(srcContainer.getBox64Preset());
-        dst.setDesktopTheme(srcContainer.getDesktopTheme());
-        dst.setWineVersion(srcContainer.getWineVersion());
-        dst.setContainerVariant(srcContainer.getContainerVariant());
-        dst.setFexCoreVersion(srcContainer.getFexCoreVersion());
-        dst.setFexCorePreset(srcContainer.getFexCorePreset());
-        dst.saveData();
-        maxContainerId++;
-        containers.add(dst);
-    }""", "ContainerManager duplicate dual runtime")
-s = s.replace('new File(RootFS.find(context).getRootDir(), "/opt/wine/lib/wine/"+srcName)',
-              'new File(new File(RootFS.find(context, false).getRootDir(), "opt/wine/lib/wine"), srcName)')
+    }""", "ContainerManager one-root create")
+s = replace_once(s, """        dstContainer.setDesktopTheme(srcContainer.getDesktopTheme());
+        dstContainer.saveData();""", """        dstContainer.setDesktopTheme(srcContainer.getDesktopTheme());
+        dstContainer.setContainerVariant("bionic");
+        dstContainer.setFexCoreVersion(srcContainer.getFexCoreVersion());
+        dstContainer.setFexCorePreset(srcContainer.getFexCorePreset());
+        dstContainer.setWineVersion(srcContainer.getWineVersion());
+        dstContainer.saveData();""", "Container duplication preserves Bionic metadata")
 path.write_text(s, encoding="utf-8")
 
-# Keep the Containers list independent from whichever runtime was last active.
+# One readiness gate and reload of the one xuser-N list.
 path = JAVA / "ContainersFragment.java"
 s = path.read_text(encoding="utf-8")
 s = replace_once(s, "import android.widget.TextView;\n",
-    "import android.widget.TextView;\nimport android.widget.Toast;\n",
-    "ContainersFragment runtime warning Toast")
-s = replace_once(s, "import com.winlator.xenvironment.RootFS;\n",
-    "import com.winlator.xenvironment.RootFS;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\n",
-    "ContainersFragment Bionic runtime imports")
+    "import android.widget.TextView;\nimport android.widget.Toast;\n", "ContainersFragment Toast")
 s = replace_once(s, "        if (!RootFS.find(getContext()).isValid()) return false;\n",
-    """        Context runtimeContext = getContext();
-        if (runtimeContext == null) return false;
-        boolean glibcReady = RootFS.find(runtimeContext, false).isValid();
-        boolean bionicReady = BionicRuntimeInstaller.isImageFsReady(runtimeContext)
-                || BionicRuntimeSetupManager.hasBundledPayloads(runtimeContext);
-        if (!glibcReady && !bionicReady) {
-            Toast.makeText(runtimeContext,
-                    "No container runtime is installed or embedded in this APK.",
+    """        Context context = getContext();
+        if (context == null || !RootFS.find(context).isValid()) {
+            if (context != null) Toast.makeText(context,
+                    "The embedded Bionic runtime is still being prepared.",
                     Toast.LENGTH_LONG).show();
             return true;
-        }""",
-    "ContainersFragment accepts the embedded Bionic runtime")
-s = replace_once(s, "    private void loadContainersList() {\n        ArrayList<Container> containers = manager.getContainers();\n        recyclerView.setAdapter(new ContainersAdapter(containers));\n        if (containers.isEmpty()) emptyTextView.setVisibility(View.VISIBLE);\n    }",
-    """    @Override
+        }
+""", "ContainersFragment readiness gate")
+s = replace_once(s, """    private void loadContainersList() {
+        ArrayList<Container> containers = manager.getContainers();
+        recyclerView.setAdapter(new ContainersAdapter(containers));
+        if (containers.isEmpty()) emptyTextView.setVisibility(View.VISIBLE);
+    }""", """    @Override
     public void onResume() {
         super.onResume();
         if (manager != null && recyclerView != null && emptyTextView != null) {
@@ -391,8 +321,14 @@ s = replace_once(s, "    private void loadContainersList() {\n        ArrayList<
         ArrayList<Container> containers = manager.getContainers();
         recyclerView.setAdapter(new ContainersAdapter(containers));
         emptyTextView.setVisibility(containers.isEmpty() ? View.VISIBLE : View.GONE);
-    }""",
-    "ContainersFragment refreshes saved containers on resume")
+    }""", "ContainersFragment reload")
+path.write_text(s, encoding="utf-8")
+
+# XServerDisplayActivity: no RootFS selector or process-wide mode switch.
+path = JAVA / "XServerDisplayActivity.java"
+s = path.read_text(encoding="utf-8")
+s = replace_once(s, "            containerManager.activateContainer(container);\n            rootFS = RootFS.find(this);\n",
+    "            containerManager.activateContainer(container);\n            rootFS = RootFS.find(this);\n", "XServer one RootFS")
 path.write_text(s, encoding="utf-8")
 
 # XServerDisplayActivity: select the proper root and never send ARM64EC Wine through Box64.
@@ -405,7 +341,7 @@ s = replace_once(s, "import com.winlator.xenvironment.components.GuestProgramLau
     "import com.winlator.xenvironment.components.GuestProgramLauncherComponent;\nimport com.winlator.xenvironment.components.BionicProgramLauncherComponent;\n",
     "XServer Bionic launcher import")
 s = replace_once(s, "            containerManager.activateContainer(container);\n",
-    "            containerManager.activateContainer(container);\n            rootFS = RootFS.find(this, container.isBionic());\n",
+    "            containerManager.activateContainer(container);\n            rootFS = RootFS.find(this);\n",
     "XServer choose container image root")
 s = replace_once(s, """            String wineVersion = container.getWineVersion();
             wineInfo = WineInfo.fromIdentifier(this, wineVersion);
@@ -445,7 +381,7 @@ s = replace_once(s, """            if (!isGenerateWineprefix()) {
             }""",
     "Bionic uses system GLES without extracting glibc graphics payloads")
 s = replace_once(s, "    protected void onDestroy() {\n        winHandler.stop();",
-    "    protected void onDestroy() {\n        RootFS.setActiveVariant(false);\n        winHandler.stop();",
+    "    protected void onDestroy() {\n        \n        winHandler.stop();",
     "Reset Bionic active root on activity destroy")
 s = replace_once(s, """    private void setupWineSystemFiles() {
         String appVersion = String.valueOf(AppUtils.getVersionCode(this));""",
@@ -492,323 +428,115 @@ s = replace_once(s, """        guestProgramLauncherComponent.setEnvVars(envVars)
         }""",
     "XServer attach correct launcher")
 s = replace_once(s, "    private void exit() {\n        winHandler.stop();",
-    "    private void exit() {\n        winHandler.stop();\n        RootFS.setActiveVariant(false);",
+    "    private void exit() {\n        winHandler.stop();\n        ",
     "XServer reset active RootFS")
 path.write_text(s, encoding="utf-8")
 
 
-# 5) Add explicit manual import actions; large ImageFS/runtime payloads stay outside the APK.
-settings_file = JAVA / "SettingsFragment.java"
-settings = settings_file.read_text(encoding="utf-8")
-settings = replace_once(settings, "import com.winlator.core.AppUtils;\n",
-    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\n",
-    "Settings Bionic installer import")
-settings = replace_once(settings, "import android.widget.TextView;\n",
-    "import android.widget.TextView;\nimport android.widget.Toast;\n",
-    "Settings Toast import")
-settings = replace_once(settings, "    private Callback<Uri> selectWineFileCallback;\n",
-    """    private Callback<Uri> selectWineFileCallback;
-    private enum BionicImportKind { IMAGEFS, PROTON, FEXCORE }
-    private BionicImportKind pendingBionicImport;
-""", "Settings pending Bionic import")
-settings = replace_method(settings, "    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data)", """    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
-        if (requestCode != MainActivity.OPEN_FILE_REQUEST_CODE) return;
-        if (pendingBionicImport != null) {
-            BionicImportKind kind = pendingBionicImport;
-            pendingBionicImport = null;
-            if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
-            Context context = getContext();
-            preloaderDialog.show(R.string.preparing_installation);
-            BionicRuntimeInstaller.ResultCallback callback = (success, detail) -> {
-                preloaderDialog.closeOnUiThread();
-                if (getActivity() == null) return;
-                getActivity().runOnUiThread(() -> Toast.makeText(getActivity(),
-                        (success ? "Imported: " : "Import failed: ") + detail,
-                        Toast.LENGTH_LONG).show());
-            };
-            if (kind == BionicImportKind.IMAGEFS)
-                BionicRuntimeInstaller.importImageFsAsync(context, data.getData(), callback);
-            else if (kind == BionicImportKind.PROTON)
-                BionicRuntimeInstaller.importProtonWcpAsync(context, data.getData(), callback);
-            else
-                BionicRuntimeInstaller.importFexCoreAsync(context, data.getData(), "2611", callback);
+# 5) Install the embedded runtime at first launch. Do not install a second GLIBC RootFS.
+main_file = JAVA / "MainActivity.java"
+main = main_file.read_text(encoding="utf-8")
+main = replace_once(main, "import android.view.MenuItem;\n",
+    "import android.view.MenuItem;\nimport android.widget.Toast;\n",
+    "MainActivity Toast import")
+main = replace_once(main, "import com.winlator.xenvironment.RootFSInstaller;\n",
+    "import com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\n",
+    "MainActivity bundled runtime import")
+main = replace_once(main, "    private Fragment currentFragment;\n",
+    "    private Fragment currentFragment;\n    private boolean embeddedRuntimeSetupStarted = false;\n",
+    "MainActivity runtime setup state")
+main = replace_once(main,
+    "            if (!requestAppPermissions()) RootFSInstaller.installIfNeeded(this);\n",
+    "            if (!requestAppPermissions()) setupEmbeddedBionicRuntime();\n",
+    "MainActivity first-run setup")
+main = replace_once(main,
+    "                RootFSInstaller.installIfNeeded(this);\n",
+    "                setupEmbeddedBionicRuntime();\n",
+    "MainActivity permission callback setup")
+main = replace_once(main,
+    "    private boolean requestAppPermissions() {\n",
+    """    private void setupEmbeddedBionicRuntime() {
+        if (embeddedRuntimeSetupStarted) return;
+        embeddedRuntimeSetupStarted = true;
+
+        if (!BionicRuntimeSetupManager.hasBundledPayloads(this)) {
+            Toast.makeText(this,
+                    "This APK is missing its embedded Bionic runtime payloads.",
+                    Toast.LENGTH_LONG).show();
             return;
         }
-        if (resultCode == Activity.RESULT_OK) {
-            try {
-                if (selectWineFileCallback != null && data != null) selectWineFileCallback.call(data.getData());
-            } catch (Exception e) {
-                AppUtils.showToast(getContext(), R.string.unable_to_import_profile);
-            }
-        }
-        selectWineFileCallback = null;
-    }""", "Settings Bionic import callback")
+
+        boolean ready = BionicRuntimeInstaller.isImageFsReady(this)
+                && !BionicRuntimeInstaller.getInstalledProtonIds(this).isEmpty()
+                && BionicRuntimeInstaller.getInstalledFexCoreVersions(this).contains("2611");
+        if (ready) return;
+
+        preloaderDialog.show(R.string.installing_system_files);
+        BionicRuntimeSetupManager.setupBundledComponentsAsync(this, null, (success, message) -> {
+            preloaderDialog.closeOnUiThread();
+            if (!success) Toast.makeText(this,
+                    "Embedded runtime setup failed: " + message,
+                    Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private boolean requestAppPermissions() {
+""",
+    "MainActivity auto-install embedded runtime")
+main_file.write_text(main, encoding="utf-8")
+
+# Settings offers one repair action; manual archive import UI is removed.
+settings_file = JAVA / "SettingsFragment.java"
+settings = settings_file.read_text(encoding="utf-8")
+settings = replace_once(settings, "import com.winlator.xenvironment.RootFSInstaller;\n",
+    "import com.winlator.core.BionicRuntimeSetupManager;\nimport android.widget.Toast;\n",
+    "Settings bundled runtime imports")
 settings = replace_once(settings,
-    "        preferences = PreferenceManager.getDefaultSharedPreferences(context);\n",
-    """        preferences = PreferenceManager.getDefaultSharedPreferences(context);
-        view.findViewById(R.id.BTImportBionicImageFs).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.IMAGEFS));
-        view.findViewById(R.id.BTImportArm64EcProton).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.PROTON));
-        view.findViewById(R.id.BTSetupBionicRuntime).setOnClickListener(v -> setupBionicRuntimeAutomatically());
-        view.findViewById(R.id.BTImportFexCore2611).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.FEXCORE));
-""", "Settings Bionic import click listeners")
-settings = replace_once(settings,
-    "    private void loadGamepadModelSpinner(Spinner sGamepadModel) {",
-    """    private void setupBionicRuntimeAutomatically() {
-        Context context = getContext();
-        if (context == null) return;
-        View fragmentView = getView();
-        TextView status = fragmentView == null ? null : fragmentView.findViewById(R.id.TVBionicSetupStatus);
-        preloaderDialog.show(R.string.preparing_installation);
-        BionicRuntimeSetupManager.setupBundledComponentsAsync(context,
-            (component, downloadedBytes, totalBytes) -> {
-                if (status == null) return;
-                String label = component;
-                if (totalBytes > 0L) {
-                    int percent = (int) Math.min(100L, (downloadedBytes * 100L) / totalBytes);
-                    label += " — " + percent + "%";
-                }
-                status.setText(label);
-            },
-            (success, message) -> {
+    """        view.findViewById(R.id.BTReinstallSystemFiles).setOnClickListener((v) -> {
+            ContentDialog.confirm(context, R.string.do_you_want_to_reinstall_system_files, () -> RootFSInstaller.install((MainActivity)getActivity()));
+        });""",
+    """        view.findViewById(R.id.BTReinstallSystemFiles).setOnClickListener((v) -> {
+            preloaderDialog.show(R.string.installing_system_files);
+            BionicRuntimeSetupManager.setupBundledComponentsAsync(context, null, (success, message) -> {
                 preloaderDialog.closeOnUiThread();
-                Activity activity = getActivity();
-                if (activity == null) return;
-                if (status != null) status.setText(success
-                        ? "Ready: all required Bionic components are installed."
-                        : "Setup failed: " + message);
-                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show();
             });
-    }
-
-    private void selectBionicRuntimeFile(BionicImportKind kind) {
-        pendingBionicImport = kind;
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        getActivity().startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE);
-    }
-
-    private void loadGamepadModelSpinner(Spinner sGamepadModel) {""",
-    "Settings Bionic file picker")
+        });""",
+    "Settings repairs only the bundled runtime")
 settings_file.write_text(settings, encoding="utf-8")
 
 settings_xml_file = RES / "layout/settings_fragment.xml"
 settings_xml = settings_xml_file.read_text(encoding="utf-8")
-settings_xml = replace_once(settings_xml,
-    """                    <View style="@style/FieldSeparator" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_horizontal">
-
-                        <Button
-                            style="@style/ButtonNeutral"
-                            android:id="@+id/BTReinstallSystemFiles"
-    """,
-    """                    <View style="@style/FieldSeparator" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Bionic / ARM64EC runtime imports" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Install the Bionic ImageFS, Proton ARM64EC and FEXCore packages embedded in this APK. No runtime download is needed." />
-
-                    <Button
-                        style="@style/ButtonNeutral"
-                        android:id="@+id/BTSetupBionicRuntime"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Install embedded Bionic runtime (offline)" />
-
-                    <TextView
-                        android:id="@+id/TVBionicSetupStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Runtime setup has not been run." />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Advanced fallback: import packages manually if automatic download is unavailable." />
-
-                    <Button
-                        style="@style/ButtonNeutral"
-                        android:id="@+id/BTImportBionicImageFs"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Import Bionic ImageFS (.txz / .tzst)" />
-
-                    <Button
-                        style="@style/ButtonNeutral"
-                        android:id="@+id/BTImportArm64EcProton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Import Proton ARM64EC (.wcp)" />
-
-                    <Button
-                        style="@style/ButtonNeutral"
-                        android:id="@+id/BTImportFexCore2611"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Import FEXCore 2611 (.tzst)" />
-
-                    <View style="@style/FieldSeparator" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_horizontal">
-
-                        <Button
-                            style="@style/ButtonNeutral"
-                            android:id="@+id/BTReinstallSystemFiles"
-    """,
-    "Settings Bionic manual import UI")
+settings_xml = replace_once(settings_xml, 'android:text="@string/reinstall_system_files"',
+    'android:text="Repair bundled runtime"', "Settings repair label")
 settings_xml_file.write_text(settings_xml, encoding="utf-8")
 
-# 6) Add per-container ABI/runtime selection. ABI is locked for existing containers.
+# Container detail is the normal one-runtime MOD-style form.
 detail_file = JAVA / "ContainerDetailFragment.java"
 detail = detail_file.read_text(encoding="utf-8")
 detail = replace_once(detail, "import com.winlator.core.AppUtils;\n",
-    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.core.BionicRuntimeSetupManager;\nimport com.winlator.container.DXWrappers;\nimport com.winlator.xenvironment.RootFS;\n",
-    "Container detail Bionic import")
+    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\nimport com.winlator.container.DXWrappers;\n",
+    "Container detail bundled Proton imports")
 detail = replace_once(detail, "import android.widget.TextView;\n",
-    "import android.app.ProgressDialog;\nimport android.widget.TextView;\nimport android.widget.Toast;\n",
-    "Container detail progress dialog")
+    "import android.widget.TextView;\nimport android.widget.Toast;\n",
+    "Container detail Toast")
 detail = replace_once(detail,
     """        final Spinner sWineVersion = view.findViewById(R.id.SWineVersion);
         if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);
 """,
     """        final Spinner sWineVersion = view.findViewById(R.id.SWineVersion);
-        if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);
-
-        final Spinner sContainerVariant = view.findViewById(R.id.SContainerVariant);
-        ArrayList<String> variants = new ArrayList<>(Arrays.asList("glibc + Box64", "Bionic + Proton ARM64EC / FEXCore"));
-        sContainerVariant.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, variants));
-
-        final ArrayList<String> installedProtonIds = BionicRuntimeInstaller.getInstalledProtonIds(context);
-        final ArrayList<String> installedFexVersions = BionicRuntimeInstaller.getInstalledFexCoreVersions(context);
-        final boolean[] bionicReady = { BionicRuntimeInstaller.isImageFsReady(context)
-                && !installedProtonIds.isEmpty() && !installedFexVersions.isEmpty() };
-        final boolean[] bionicSetupPending = { false };
-        final boolean autoSelectBionic = !isEditMode()
-                && !RootFS.find(context, false).isValid()
-                && BionicRuntimeSetupManager.hasBundledPayloads(context)
-                && !bionicReady[0];
-
-        final Spinner sProtonRuntime = view.findViewById(R.id.SProtonRuntime);
-        final ArrayAdapter<String> protonAdapter = new ArrayAdapter<>(context,
-                android.R.layout.simple_spinner_dropdown_item, installedProtonIds);
-        sProtonRuntime.setAdapter(protonAdapter);
-        final Spinner sFexCoreVersion = view.findViewById(R.id.SFexCoreVersion);
-        final ArrayAdapter<String> fexCoreAdapter = new ArrayAdapter<>(context,
-                android.R.layout.simple_spinner_dropdown_item, installedFexVersions);
-        sFexCoreVersion.setAdapter(fexCoreAdapter);
-        final Spinner sFexCorePreset = view.findViewById(R.id.SFexCorePreset);
-        ArrayList<String> fexPresets = new ArrayList<>(Arrays.asList("STABILITY", "COMPATIBILITY", "INTERMEDIATE", "PERFORMANCE", "EXTREME"));
-        sFexCorePreset.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, fexPresets));
-        AppUtils.setSpinnerSelectionFromValue(sFexCorePreset, "INTERMEDIATE");
-
-        if (isEditMode()) {
-            sContainerVariant.setSelection(container.isBionic() ? 1 : 0);
-            sContainerVariant.setEnabled(false);
-            if (container.isBionic()) {
-                AppUtils.setSpinnerSelectionFromValue(sProtonRuntime, container.getWineVersion());
-                AppUtils.setSpinnerSelectionFromValue(sFexCoreVersion, container.getFexCoreVersion());
-                AppUtils.setSpinnerSelectionFromValue(sFexCorePreset, container.getFexCorePreset());
-                sProtonRuntime.setEnabled(false);
-            }
-        } else {
-            sContainerVariant.setSelection(bionicReady[0] ? 1 : 0);
-        }
-
-        Runnable updateRuntimeVisibility = () -> {
-            boolean bionic = sContainerVariant.getSelectedItemPosition() == 1;
-            view.findViewById(R.id.LLBionicContainerOptions).setVisibility(bionic ? View.VISIBLE : View.GONE);
-            view.findViewById(R.id.LLWineVersion).setVisibility(!bionic && wineInfos.size() > 1 ? View.VISIBLE : View.GONE);
-        };
-        sContainerVariant.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View item, int position, long id) {
-                if (position == 1 && !bionicReady[0]) {
-                    sContainerVariant.setSelection(0);
-                    if (bionicSetupPending[0]) return;
-                    bionicSetupPending[0] = true;
-                    ProgressDialog setupDialog = new ProgressDialog(context);
-                    setupDialog.setTitle("Preparing embedded Bionic runtime");
-                    setupDialog.setMessage("Copying runtime archives from the APK...");
-                    setupDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
-                    setupDialog.setIndeterminate(true);
-                    setupDialog.setCancelable(false);
-                    setupDialog.show();
-                    BionicRuntimeSetupManager.setupBundledComponentsAsync(context,
-                        (component, completedBytes, totalBytes) -> {
-                            if (!setupDialog.isShowing()) return;
-                            setupDialog.setMessage(component);
-                            if (totalBytes > 0L) {
-                                setupDialog.setIndeterminate(false);
-                                setupDialog.setMax(100);
-                                setupDialog.setProgress((int) Math.min(100L,
-                                        (completedBytes * 100L) / totalBytes));
-                            }
-                        },
-                        (success, message) -> {
-                            if (setupDialog.isShowing()) setupDialog.dismiss();
-                            bionicSetupPending[0] = false;
-                            if (!success) {
-                                Toast.makeText(context, "Embedded runtime setup failed: " + message,
-                                        Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            installedProtonIds.clear();
-                            installedProtonIds.addAll(BionicRuntimeInstaller.getInstalledProtonIds(context));
-                            installedFexVersions.clear();
-                            installedFexVersions.addAll(BionicRuntimeInstaller.getInstalledFexCoreVersions(context));
-                            protonAdapter.notifyDataSetChanged();
-                            fexCoreAdapter.notifyDataSetChanged();
-                            bionicReady[0] = BionicRuntimeInstaller.isImageFsReady(context)
-                                    && !installedProtonIds.isEmpty() && !installedFexVersions.isEmpty();
-                            if (!bionicReady[0]) {
-                                Toast.makeText(context, "Embedded runtime installation is incomplete.",
-                                        Toast.LENGTH_LONG).show();
-                                return;
-                            }
-                            sContainerVariant.setSelection(1);
-                            updateRuntimeVisibility.run();
-                            Toast.makeText(context, "Embedded Bionic runtime is ready. You can create the container.",
-                                    Toast.LENGTH_LONG).show();
-                        });
-                    return;
-                }
-                updateRuntimeVisibility.run();
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
-        });
-        updateRuntimeVisibility.run();
-        if (autoSelectBionic) {
-            // With no glibc RootFS, guide the first-run flow directly into the bundled Bionic setup.
-            sContainerVariant.post(() -> sContainerVariant.setSelection(1));
-        }
+        view.findViewById(R.id.LLWineVersion).setVisibility(View.GONE);
 """,
-    "Container detail ABI and runtime selector")
+    "Hide the glibc Wine selector")
 detail = replace_once(detail,
     "                    container.setGraphicsDriver(graphicsDriver);\n",
-    """                    if (container.isBionic()) {
-                        container.setGraphicsDriver(GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
-                        container.setDXWrapper(DXWrappers.WINED3D);
-                        if (sFexCoreVersion.getSelectedItem() != null)
-                            container.setFexCoreVersion(sFexCoreVersion.getSelectedItem().toString());
-                        if (sFexCorePreset.getSelectedItem() != null)
-                            container.setFexCorePreset(sFexCorePreset.getSelectedItem().toString());
-                    } else container.setGraphicsDriver(graphicsDriver);
+    """                    container.setContainerVariant("bionic");
+                    container.setGraphicsDriver(GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
+                    container.setDXWrapper(DXWrappers.WINED3D);
+                    container.setFexCoreVersion("2611");
+                    container.setFexCorePreset("INTERMEDIATE");
 """,
-    "Bionic edit uses Mali-safe fallback")
+    "Container edit uses fixed compatible runtime")
 detail = replace_once(detail,
     """                    data.put("desktopTheme", desktopTheme);
 
@@ -817,25 +545,20 @@ detail = replace_once(detail,
                     }""",
     """                    data.put("desktopTheme", desktopTheme);
 
-                    boolean createBionic = sContainerVariant.getSelectedItemPosition() == 1;
-                    if (createBionic) {
-                        if (!bionicReady[0] || sProtonRuntime.getSelectedItem() == null || sFexCoreVersion.getSelectedItem() == null) {
-                            Toast.makeText(context, "Bionic runtime components are incomplete. Import them in Settings.", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        data.put("containerVariant", "bionic");
-                        data.put("wineVersion", sProtonRuntime.getSelectedItem().toString());
-                        data.put("fexcoreVersion", sFexCoreVersion.getSelectedItem().toString());
-                        data.put("fexcorePreset", sFexCorePreset.getSelectedItem().toString());
-                        data.put("graphicsDriver", GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
-                        data.put("dxwrapper", DXWrappers.WINED3D);
-                    } else {
-                        data.put("containerVariant", "glibc");
-                        if (wineInfos.size() > 1) {
-                            data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
-                        }
-                    }""",
-    "Create container ABI selection")
+                    ArrayList<String> protonIds = BionicRuntimeInstaller.getInstalledProtonIds(context);
+                    if (!BionicRuntimeInstaller.isImageFsReady(context) || protonIds.isEmpty()
+                            || !BionicRuntimeInstaller.getInstalledFexCoreVersions(context).contains("2611")) {
+                        Toast.makeText(context, "The embedded Bionic runtime is not ready yet.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    data.put("containerVariant", "bionic");
+                    data.put("wineVersion", protonIds.get(0));
+                    data.put("fexcoreVersion", "2611");
+                    data.put("fexcorePreset", "INTERMEDIATE");
+                    data.put("graphicsDriver", GraphicsDrivers.VORTEK + "," + GraphicsDrivers.GLADIO);
+                    data.put("dxwrapper", DXWrappers.WINED3D);""",
+    "Create fixed bundled Proton/FEXCore container")
 detail = replace_once(detail,
     """                    manager.createContainerAsync(data, (container) -> {
                         if (container != null) {
@@ -850,80 +573,18 @@ detail = replace_once(detail,
                         if (container == null) {
                             String reason = manager.getLastCreateError();
                             if (reason == null || reason.trim().isEmpty())
-                                reason = "No detailed error was returned.";
-                            Toast.makeText(context, "Container creation failed: " + reason,
-                                    Toast.LENGTH_LONG).show();
+                                reason = "Container creation failed for an unknown reason.";
+                            Toast.makeText(context, reason, Toast.LENGTH_LONG).show();
                             return;
                         }
                         this.container = container;
                         saveWineRegistryKeys(view);
                         getActivity().onBackPressed();
                     });""",
-    "Container detail reports creation failure")
-
+    "Container detail reports create failure")
 detail_file.write_text(detail, encoding="utf-8")
 
-detail_xml_file = RES / "layout/container_detail_fragment.xml"
-detail_xml = detail_xml_file.read_text(encoding="utf-8")
-detail_xml = replace_once(detail_xml,
-    """            <EditText
-                style="@style/EditText"
-                android:id="@+id/ETName"
-                android:inputType="textCapSentences" />
-""",
-    """            <EditText
-                style="@style/EditText"
-                android:id="@+id/ETName"
-                android:inputType="textCapSentences" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Execution runtime" />
-
-            <Spinner
-                style="@style/ComboBox"
-                android:id="@+id/SContainerVariant"
-                android:layout_width="match_parent" />
-
-            <LinearLayout
-                android:id="@+id/LLBionicContainerOptions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Proton ARM64EC runtime" />
-                <Spinner
-                    style="@style/ComboBox"
-                    android:id="@+id/SProtonRuntime"
-                    android:layout_width="match_parent" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="FEXCore version" />
-                <Spinner
-                    style="@style/ComboBox"
-                    android:id="@+id/SFexCoreVersion"
-                    android:layout_width="match_parent" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="FEXCore preset (Extreme is experimental)" />
-                <Spinner
-                    style="@style/ComboBox"
-                    android:id="@+id/SFexCorePreset"
-                    android:layout_width="match_parent" />
-            </LinearLayout>
-""",
-    "Container detail Bionic UI")
-detail_xml_file.write_text(detail_xml, encoding="utf-8")
-
+# Keep precompressed archives stored without another compression pass in the APK.
 gradle_file = APP / "app/build.gradle"
 gradle_text = gradle_file.read_text(encoding="utf-8")
 if "noCompress 'txz', 'wcp'" not in gradle_text:
@@ -931,7 +592,7 @@ if "noCompress 'txz', 'wcp'" not in gradle_text:
     ndk_indices = [i for i, line in enumerate(gradle_lines)
                    if line.strip() == "ndkVersion '24.0.8215888'"]
     if len(ndk_indices) != 1:
-        fail("Preserve precompressed Bionic APK assets: pinned NDK line was not found exactly once")
+        fail("Preserve precompressed Bionic assets: pinned NDK line was not found exactly once")
     gradle_lines[ndk_indices[0]:ndk_indices[0]] = [
         "    aaptOptions {\n",
         "        noCompress 'txz', 'wcp'\n",
@@ -941,5 +602,6 @@ if "noCompress 'txz', 'wcp'" not in gradle_text:
     gradle_text = "".join(gradle_lines)
 gradle_file.write_text(gradle_text, encoding="utf-8")
 
+print("Integrated single-ImageFS Bionic runtime and Winlator MOD container flow.")
 print("Integrated embedded Bionic runtime setup, per-container ARM64EC/FEXCore selection and APK assets.")
 
