@@ -38,7 +38,7 @@ Component source index: https://raw.githubusercontent.com/Arihany/WinlatorWCPHub
 
 ## Performance presets
 
-FEXCore Balanced keeps TSO enabled and is the safe default for the Bionic path. FEXCore Extreme is an explicit experimental choice; its TSO-related changes can cause compatibility regressions. Box64 Balanced/Extreme belong only to glibc x86_64 containers. Extreme is exposed only when the exact preset is implemented in the installed translator build; it must not be a decorative label or silently fall back.
+FEXCore Balanced maps to the upstream INTERMEDIATE preset and keeps TSO enabled. FEXCore Extreme maps to the real upstream EXTREME preset and is opt-in because its TSO-related changes can cause compatibility regressions. Box64 Balanced maps to the upstream INTERMEDIATE preset; this branch adds a real Box64 EXTREME option to Box64PresetManager for glibc x86_64 containers, using documented dynarec settings (BIGBLOCK=3, FORWARD=1024, PAUSE=1). Extreme may help some workloads but can also regress compatibility or performance; it is not a guaranteed FPS boost.
 
 See config/component-profiles.json for the profile contract and config/runtime-matrix.json for ABI and graphics rules.
 
