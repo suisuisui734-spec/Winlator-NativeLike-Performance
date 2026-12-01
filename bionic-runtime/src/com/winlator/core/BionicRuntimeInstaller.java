@@ -71,9 +71,10 @@ public final class BionicRuntimeInstaller {
                 File metadata = new File(staging, ".winlator");
                 if (!metadata.mkdirs() && !metadata.isDirectory())
                     throw new IOException("Unable to create ImageFS metadata directory");
-                FileUtils.writeString(new File(metadata, ".variant"), "bionic");
-                FileUtils.writeString(new File(metadata, ".rfs_version"), "1");
-                FileUtils.writeString(new File(metadata, ".sha256"), sha256(archive));
+                if (!FileUtils.writeString(new File(metadata, ".variant"), "bionic")
+                        || !FileUtils.writeString(new File(metadata, ".rfs_version"), "1")
+                        || !FileUtils.writeString(new File(metadata, ".sha256"), sha256(archive)))
+                    throw new IOException("Unable to write Bionic ImageFS validation markers");
                 new File(staging, "home").mkdirs();
                 new File(staging, "tmp").mkdirs();
                 new File(staging, "var/tmp").mkdirs();
@@ -155,7 +156,8 @@ public final class BionicRuntimeInstaller {
                 installManifest.put("architecture", "arm64ec");
                 installManifest.put("sha256", sha256(archive));
                 installManifest.put("sourceFormat", "wcp");
-                FileUtils.writeString(new File(staging, ".winlator-runtime.json"), installManifest.toString());
+                if (!FileUtils.writeString(new File(staging, ".winlator-runtime.json"), installManifest.toString()))
+                    throw new IOException("Unable to write Proton runtime manifest");
                 boolean installed = staging.renameTo(destination) || copyDirectory(staging, destination);
                 if (!installed) {
                     FileUtils.delete(destination);
@@ -219,7 +221,10 @@ public final class BionicRuntimeInstaller {
                 metadata.put("version", installVersion);
                 metadata.put("profileVersion", profileVersion);
                 metadata.put("sha256", sha256(archive));
-                FileUtils.writeString(new File(destination, ".winlator-fexcore.json"), metadata.toString());
+                if (!FileUtils.writeString(new File(destination, ".winlator-fexcore.json"), metadata.toString())) {
+                    FileUtils.delete(destination);
+                    throw new IOException("Unable to write FEXCore import manifest");
+                }
                 callback.onComplete(true, "FEXCore " + installVersion + " imported");
             } catch (Exception e) {
                 Log.e("BionicRuntimeInstaller", "FEXCore import failed", e);
