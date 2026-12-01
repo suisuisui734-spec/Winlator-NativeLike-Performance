@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the Wine 11 archive layout and activate its manifest only after build success."""
+"""Validate the Wine 11 archive layout and activate its external import manifest."""
 import argparse
 import hashlib
 import json
@@ -50,6 +50,7 @@ def main() -> None:
         for chunk in iter(lambda: archive_stream.read(1024 * 1024), b""):
             digest_builder.update(chunk)
     digest = digest_builder.hexdigest()
+
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
     if data.get("compression") != "zstd":
         fail("Manifest compression must be zstd")
@@ -69,6 +70,8 @@ def main() -> None:
     if "arm64ec" in guests:
         fail("ARM64EC must not be included in this Box64 runtime")
 
+    data["archive"] = args.archive.name
+    data["archive_size_bytes"] = args.archive.stat().st_size
     data["sha256"] = digest
     data["bundle_state"] = "ready"
     args.manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
