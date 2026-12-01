@@ -1,4 +1,4 @@
-name: Android debug build
+name: Android debug build - Multi Wine Runtime
 
 on:
   push:
@@ -48,7 +48,9 @@ jobs:
       - name: Validate project configuration
         run: |
           python3 scripts/validate-config.py
-          python3 scripts/validate-runtime-manifest.py
+          test -f scripts/integrate-multi-runtime.py
+          ! test -f scripts/integrate-manual-wine11.py
+          ! test -f scripts/build-wine11-runtime.sh
 
       - name: Apply project patches to pinned upstream
         run: bash scripts/prepare-upstream.sh
@@ -62,7 +64,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: winlator-nativelike-debug
+          name: winlator-nativelike-multi-runtime-debug
           path: upstream/winlator/app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
