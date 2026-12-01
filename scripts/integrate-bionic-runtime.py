@@ -355,13 +355,6 @@ s = replace_once(s, """    private void loadContainersList() {
     }""", "ContainersFragment reload")
 path.write_text(s, encoding="utf-8")
 
-# XServerDisplayActivity: no RootFS selector or process-wide mode switch.
-path = JAVA / "XServerDisplayActivity.java"
-s = path.read_text(encoding="utf-8")
-s = replace_once(s, "            containerManager.activateContainer(container);\n            rootFS = RootFS.find(this);\n",
-    "            containerManager.activateContainer(container);\n            rootFS = RootFS.find(this);\n", "XServer one RootFS")
-path.write_text(s, encoding="utf-8")
-
 # XServerDisplayActivity: select the proper root and never send ARM64EC Wine through Box64.
 path = JAVA / "XServerDisplayActivity.java"
 s = path.read_text(encoding="utf-8")
