@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "runtime_id": "wine-11-arm64-host-x86_64-guest",
+  "version": "11.x",
+  "host_abi": "arm64-v8a",
+  "guest_architectures": ["x86_64", "i386"],
+  "install_relative_path": "opt/wine11",
+  "bundle_state": "payload-not-included",
+  "files": [
+    {
+      "asset": "runtime/wine11/<runtime-archive>.tzst",
+      "sha256": "REPLACE_WITH_64_HEX_DIGEST",
+      "destination": "wine11-runtime.tzst",
+      "required": true
+    }
+  ],
+  "notes": [
+    "Replace placeholders only with a legally redistributable runtime payload.",
+    "Do not mark bundled-ready until archive checksum and extraction tests pass.",
+    "Wine 11 is not present in this scaffold. The inspected upstream app baseline was Wine 10.10."
+  ]
+}
