@@ -25,6 +25,8 @@ checks = {
     "container config is saved": "saveData()" in manager,
     "RootFS installer remains enabled": "installIfNeeded" in rootfs or "install" in rootfs,
     "container UI invokes creation": "createContainerAsync" in detail,
+    "plus action shows RootFS-not-ready feedback": "System files are not ready. Starting setup again." in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
+    "plus action can restart stock RootFS installer": "RootFSInstaller.installIfNeeded(activity)" in (ROOT / "upstream/winlator/app/app/src/main/java/com/winlator/ContainersFragment.java").read_text(encoding="utf-8"),
     "container session activates selected container": "activateContainer" in xserver or "activateContainer" in manager,
     "container session launches Wine environment": "wine" in xserver.lower(),
 }
