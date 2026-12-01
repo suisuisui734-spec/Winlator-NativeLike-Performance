@@ -1,4 +1,4 @@
-name: Android debug build - Bionic ARM64EC
+name: Android debug build - Stable container lifecycle
 
 on:
   push:
@@ -45,30 +45,25 @@ jobs:
             "ndk;24.0.8215888" \
             "cmake;3.22.1"
 
-      - name: Validate project configuration
+      - name: Validate project configuration and scripts
         run: |
           python3 scripts/validate-config.py
           python3 -m py_compile scripts/*.py
-          python3 scripts/validate-bionic-runtime.py
-          test -f scripts/integrate-bionic-runtime.py
-          test -f scripts/integrate-bionic-runtime.py
-          test -f scripts/prepare-bionic-apk-assets.py
-          ! test -f scripts/integrate-manual-wine11.py
-          ! test -f scripts/build-wine11-runtime.sh
+          test -f scripts/validate-upstream-containers.py
 
-      - name: Apply project patches to pinned upstream
+      - name: Prepare pinned official Winlator (no experimental runtime patches)
         run: bash scripts/prepare-upstream.sh
 
       - name: Build debug APK
         working-directory: upstream/winlator/app
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --max-workers=1 --stacktrace assembleDebug
+          ./gradlew --no-daemon --max-workers=1 assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: winlator-bionic-arm64ec-debug
+          name: winlator-stable-container-debug
           path: upstream/winlator/app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
