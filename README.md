@@ -2,74 +2,85 @@
 
 An Android-only Winlator customization based on the pinned official Winlator source.
 
-## Project direction
+## Target architecture
 
-This project uses a **multi-runtime Wine model**, not tied to one fixed Wine release.
+The intended primary runtime is **Proton ARM64EC + FEXCore in a Bionic container**. A separate **Wine/Proton x86_64 + Box64 in a glibc container** remains available as a compatibility path. These execution modes are strictly separated and stored per container.
 
-- The built-in Winlator Wine runtime remains available as the default fallback.
-- The optional Wine Runtime Manager includes an online Wine/Proton catalogue and a local manual-import option.
-- The online catalogue is fetched at runtime from a community-maintained index; compatible release packages are downloaded only when selected.
-- Online packages must provide a GitHub-published SHA-256 digest, pass archive extraction and a Box64 Wine-version probe, and then complete Winlator's normal prefix-generation flow.
-- Local manual runtime import accepts tar archives compressed with XZ (`.tar.xz`) or Zstandard (`.tar.zst` / `.tzst`).
-- Every successfully installed runtime detected by the manager is listed in the Wine Version selector when creating a container.
-- Each new container stores its own Wine runtime identifier and uses the corresponding container-prefix pattern.
-- Existing containers retain their saved runtime. Their runtime selector remains locked during editing to avoid changing the Wine executable underneath an existing prefix without a migration.
+Important: the currently pinned official Winlator app is a glibc/Box64 application. This branch adds the runtime/graphics compatibility contract and automated validation, but the Bionic ImageFS, FEXCore launcher, ARM64EC prefix path and per-container UI/dispatch are not yet integrated. The APK must not advertise ARM64EC support until those features are implemented and tested. See docs/ARM64EC-BIONIC-MIGRATION.md.
 
-The target is arm64-v8a Android using Box64 to run compatible Linux x86-64 Wine host binaries. This is not a promise that arbitrary runtimes, ARM64EC, Bionic-only binaries, or unrelated emulator runtimes can run. A runtime must match Winlator's expected archive layout, ABI, libraries, and Wine version-detection behavior.
+## Proton ARM64EC candidate
 
-## Runtime manager
+The newest candidate found for this migration is **DroidDeck-Proton 11.0-14.1 ARM64EC**, published in the Bionic layers v19 release on 29 November 2026. This is a community Proton derivative, not an official Valve Proton build. Its release asset digest and size are pinned in config/runtime-matrix.json for integrity validation.
 
-The Wine Runtime Manager is optional and collapsed by default. Open Settings → Advanced → **Show optional Wine Runtime Manager** to reveal it.
+Release notes: https://github.com/The412Banner/winlator-contents/releases/tag/bionic-layers-20261129-v19
 
-From there users can:
-1. Browse the online Wine/Proton catalogue, or import a compatible runtime archive from device storage.
-2. Select a package and confirm its download; the app verifies its published SHA-256 before extraction.
-3. Let Box64 test the package's Wine executable and detect its actual Wine version.
-4. Generate its Wine prefix and a package-specific container-pattern archive through the existing Winlator installer flow.
-5. Remove an additional runtime only when no container is using it.
+Runtime packages remain separate from the APK and are intended to be imported/updated as components. Do not bundle large Wine/Proton, FEXCore, DXVK or VKD3D archives into the APK.
 
-The manager is not required to create or run containers. The built-in runtime continues to work when no extra runtime is installed.
+## Execution paths
 
-## Container runtime selection
+| Mode | Container | Windows runtime ABI | Translator |
+|---|---|---|---|
+| Proton ARM64EC | Bionic | ARM64EC + x64 | FEXCore |
+| Wine/Proton x86_64 | glibc | x86_64 + i386 | Box64 |
 
-Container creation reads the installed runtime list from Winlator's native Wine manager. If additional runtimes are installed, the Wine Version field appears in the container settings. The selected runtime is saved in the container configuration.
+Never launch ARM64EC Wine through Box64. Never inject ARM64EC DLLs into a glibc/Box64 prefix. Existing containers remain glibc/Box64 unless their prefix and runtime are explicitly migrated.
 
-At startup, Winlator reads that saved identifier, resolves the matching installation under `/opt/installed-wine`, and launches the container with that runtime. Container creation also extracts the prefix pattern generated for the selected runtime; it does not silently substitute a hard-coded Wine version.
+## Graphics and audio policy
 
-The container settings and execution flow remain based on the official Winlator source rather than mixing unrelated forks. The standard Winlator tabs, graphics settings, DX wrapper, audio, environment variables, drives, and Box64 options remain intact.
+- Mali uses the Android vendor Vulkan/OpenGL ES driver as the starting point. Turnip is blocked because it is an Adreno driver.
+- DXVK ARM64EC 3.2 is a candidate for D3D9/10/11 only after Vulkan capability checks pass.
+- DXVK-Sarek ARM64EC 1.14.1 is the fallback candidate where newer DXVK requirements are not met and the Vulkan implementation still passes Sarek's checks.
+- VKD3D-Proton ARM64EC 3.1 is exposed only when the Vulkan device passes the required D3D12 feature checks. Otherwise D3D12 must be disabled.
+- Zink and VirGL are shown only when their real Vulkan/renderer dependencies are detected. WineD3D/OpenGL is a fallback only after a successful EGL/GLES rendering test.
+- Keep Winlator's working Android audio bridge and verify output before advertising audio support.
 
-## Compatibility and limitations
+Component source index: https://raw.githubusercontent.com/Arihany/WinlatorWCPHub/main/pack.json
 
-- The online source is a community catalogue, not an official Wine/Valve/Winlator service. Its contents can change independently of the APK.
-- The runtime manager accepts compatible XZ- or Zstandard-compressed Wine tar archives (including WCP release packages). A ZIP containing an arbitrary installer is not a Wine runtime archive and is not accepted.
-- The archive must contain a recognizable Wine installation with a `bin/wine` executable and required runtime files. The version probe must succeed through Box64.
-- The runtime must be compatible with the app's RootFS and Box64 environment. A runtime downloaded for another host ABI or execution layer may fail validation or launch.
-- Online catalogue variants receive separate runtime IDs and matching prefix-pattern filenames, even when they report the same Wine version.
-- Changing runtime for an existing container is intentionally not enabled because its prefix and version-specific container pattern were created for the selected runtime.
-- Successful CI compilation does not prove that every third-party runtime starts correctly. Device testing is required.
+## Performance presets
 
-## Build
+FEXCore Balanced keeps TSO enabled and is the safe default for the Bionic path. FEXCore Extreme is an explicit experimental choice; its TSO-related changes can cause compatibility regressions. Box64 Balanced/Extreme belong only to glibc x86_64 containers. Extreme is exposed only when the exact preset is implemented in the installed translator build; it must not be a decorative label or silently fall back.
 
-The normal Android debug workflow builds one APK. Runtime versions are managed optionally inside the installed app; no separate runtime artifact is required.
+See config/component-profiles.json for the profile contract and config/runtime-matrix.json for ABI and graphics rules.
 
-1. Open GitHub Actions.
-2. Run **Android debug build - Multi Wine Runtime**, or create a pull request to trigger it.
-3. Download the `winlator-nativelike-multi-runtime-debug` artifact from the completed run.
+## Existing runtime manager
 
-The workflow checks project configuration, prepares the pinned official Winlator source, builds the debug APK, and uploads that APK. Extra Wine runtimes are imported by the optional in-app manager after installation.
+The current optional Wine/Proton Runtime Manager belongs to the x86_64 + Box64 path. It validates compatible glibc Wine/Proton packages and must continue to reject Bionic-only/ARM64EC packages until the separate Bionic import and launch flow is implemented. The current importer is not an ARM64EC launcher.
 
-## Source layout
+## Build and validation
 
-- `upstream/winlator` — pinned official Winlator source and recursive submodules.
-- `patches/` — project-specific Box64 defaults.
-- `profiles/` — configuration examples.
-- `scripts/integrate-multi-runtime.py` — optional multi-runtime integration into the pinned app source.
-- `scripts/prepare-upstream.sh` — reproducible upstream preparation.
+The Android debug workflow builds the pinned official app and runs the project validators. Passing CI proves source compilation and configuration integrity only; it does not prove a Bionic container can launch.
+
+Run locally:
+
+```bash
+python3 scripts/validate-config.py
+python3 scripts/validate-runtime-matrix.py --self-test
+bash scripts/prepare-upstream.sh
+cd upstream/winlator/app
+./gradlew --no-daemon assembleDebug
+```
+
+## Required physical-device acceptance tests
+
+1. APK installs and opens.
+2. Bionic ImageFS and FEXCore install/import with architecture and checksum validation.
+3. ARM64EC prefix/container-pattern generation succeeds.
+4. ARM64EC Wine starts through the Bionic/FEXCore launcher without Box64.
+5. A basic Windows x64 program starts.
+6. Mali Vulkan/OpenGL detection selects the Android vendor driver and never selects Turnip.
+7. DXVK, VKD3D, WineD3D, Zink/VirGL where supported, and audio are each tested independently.
+8. Existing glibc/Box64 containers continue to work.
+9. Both Extreme presets are tested independently for stability, frame pacing, heat and regressions.
+
+No physical-device validation or performance improvement is claimed until these tests are actually completed.
 
 ## Development principles
 
-1. Preserve the official Winlator runtime and RootFS fallback.
-2. Keep each container's selected runtime explicit and persistent.
-3. Validate archive format and runtime launch before reporting an installation as successful.
-4. Avoid mixing app forks or copying entire mod implementations without checking their launch and prefix assumptions.
-5. Do not claim performance improvements without repeatable device measurements.
+1. Keep the official Winlator source as the base; port only the minimum Bionic/FEXCore launch path needed.
+2. Keep ABI/runtime identity explicit and persistent per container.
+3. Validate the archive digest, ABI, layout and prefix pattern before marking a component installed.
+4. Hide unsupported graphics wrappers and presets instead of displaying nonfunctional choices.
+5. Keep the x86_64/Box64 fallback until the Bionic path has passed the complete device test sequence.
+6. Do not use unsafe overclocking or thermal-limit bypasses.
+
+Licenses and copyright notices from Winlator, Wine/Proton, FEXCore, Box64, Mesa, DXVK, VKD3D and all included components must be preserved.
