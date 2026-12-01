@@ -4,7 +4,7 @@ An Android-only Winlator customization based on the pinned official Winlator sou
 
 ## Project direction
 
-This project uses a **multi-runtime Wine model**, not a Wine 11-only build.
+This project uses a **multi-runtime Wine model**, not tied to one fixed Wine release.
 
 - The built-in Winlator Wine runtime remains available as the default fallback.
 - The optional Wine Runtime Manager can import and remove additional compatible Wine runtimes.
@@ -31,7 +31,7 @@ The manager is not required to create or run containers. The built-in runtime co
 
 Container creation reads the installed runtime list from Winlator's native Wine manager. If additional runtimes are installed, the Wine Version field appears in the container settings. The selected runtime is saved in the container configuration.
 
-At startup, Winlator reads that saved identifier, resolves the matching installation under `/opt/installed-wine`, and launches the container with that runtime. Container creation also extracts the prefix pattern generated for the selected runtime; it does not silently substitute Wine 11 or another hard-coded version.
+At startup, Winlator reads that saved identifier, resolves the matching installation under `/opt/installed-wine`, and launches the container with that runtime. Container creation also extracts the prefix pattern generated for the selected runtime; it does not silently substitute a hard-coded Wine version.
 
 The container settings and execution flow remain based on the official Winlator source rather than mixing unrelated forks. The standard Winlator tabs, graphics settings, DX wrapper, audio, environment variables, drives, and Box64 options remain intact.
 
@@ -46,7 +46,7 @@ The container settings and execution flow remain based on the official Winlator 
 
 ## Build
 
-The normal Android debug workflow builds the APK only; it does not compile or upload a separate Wine 11 runtime package.
+The normal Android debug workflow builds one APK. Runtime versions are managed optionally inside the installed app; no separate runtime artifact is required.
 
 1. Open GitHub Actions.
 2. Run **Android debug build - Multi Wine Runtime**, or create a pull request to trigger it.
