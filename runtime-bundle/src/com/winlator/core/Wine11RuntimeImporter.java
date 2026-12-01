@@ -49,54 +49,105 @@ public final class Wine11RuntimeImporter {
     private static final long MAX_EXPANDED_BYTES = 8L * 1024L * 1024L * 1024L;
     private static final int MAX_TAR_ENTRIES = 250000;
     private static final AtomicBoolean IMPORTING = new AtomicBoolean(false);
+    private static volatile String lastError = "No import attempt has run.";
+
+    public static String getLastError() {
+        return lastError;
+    }
+
+    private static void setLastError(String message) {
+        lastError = message == null || message.trim().isEmpty() ? "Unknown import error" : message;
+        Log.e(TAG, lastError);
+    }
 
     private Wine11RuntimeImporter() {}
 
     public static void importPackageAsync(Context context, Uri packageUri, Callback<WineInfo> callback) {
-        if (context == null || packageUri == null || !IMPORTING.compareAndSet(false, true)) {
+        if (context == null) {
+            setLastError("Android context is unavailable.");
+            deliver(callback, null);
+            return;
+        }
+        if (packageUri == null) {
+            setLastError("No package file was selected.");
+            deliver(callback, null);
+            return;
+        }
+        if (!IMPORTING.compareAndSet(false, true)) {
+            setLastError("Another Wine 11 import is already running.");
             deliver(callback, null);
             return;
         }
 
+        lastError = "Preparing Wine 11 import...";
         Context appContext = context.getApplicationContext();
+        if (appContext == null) appContext = context;
+        final Context safeAppContext = appContext;
         ExecutorService importExecutor = Executors.newSingleThreadExecutor();
         importExecutor.execute(() -> {
-            File archiveFile = new File(appContext.getCacheDir(), "wine11-runtime-import.tzst");
-            File installedWineDir = RootFS.find(appContext).getInstalledWineDir();
-            // Keep the staging runtime inside WineInstaller's preinstall area so
-            // its existing success and failure cleanup also owns this directory.
-            File stagingDir = new File(new File(installedWineDir, "preinstall"), "wine11-import-staging");
+            File archiveFile = new File(safeAppContext.getCacheDir(), "wine11-runtime-import.tzst");
+            File stagingDir = null;
+            String stage = "checking Winlator system files";
             try {
-                RootFS rootFS = RootFS.find(appContext);
-                if (!rootFS.isValid()) throw new IOException("Winlator system files are not installed");
+                RootFS rootFS = RootFS.find(safeAppContext);
+                if (rootFS == null || !rootFS.isValid()) {
+                    throw new IOException("Winlator system files are not installed or RootFS is invalid");
+                }
+
+                File installedWineDir = rootFS.getInstalledWineDir();
+                if (installedWineDir == null) throw new IOException("Winlator installed-Wine directory is unavailable");
+                File preinstallDir = new File(installedWineDir, "preinstall");
+                if (!preinstallDir.isDirectory() && !preinstallDir.mkdirs()) {
+                    throw new IOException("Cannot create Winlator preinstall directory: " + preinstallDir);
+                }
+                // Keep staging inside WineInstaller's preinstall area so its normal
+                // success/failure cleanup also owns this directory.
+                stagingDir = new File(preinstallDir, "wine11-import-staging");
 
                 FileUtils.delete(archiveFile);
                 FileUtils.delete(stagingDir);
-                if (!stagingDir.mkdirs()) throw new IOException("Unable to create runtime staging directory");
+                if (!stagingDir.mkdirs()) throw new IOException("Cannot create staging directory: " + stagingDir);
 
-                JSONObject manifest = readPackageAndArchive(appContext, packageUri, archiveFile);
+                stage = "reading the selected ZIP package";
+                JSONObject manifest = readPackageAndArchive(safeAppContext, packageUri, archiveFile);
+
+                stage = "checking Wine 11 manifest and SHA-256";
                 validateManifest(manifest, archiveFile);
 
+                stage = "extracting the Zstandard runtime archive";
                 extractSafely(archiveFile, stagingDir);
                 FileUtils.delete(archiveFile);
 
+                stage = "checking extracted Wine files and architecture";
                 validateExtractedRuntime(stagingDir);
 
-                // This invokes the existing Box64-backed Wine version probe.
-                WineInstaller.findWineVersionAsync(context, stagingDir, wineInfo -> {
+                // Capture a stable path for the asynchronous Wine version probe.
+                final File runtimeStagingDir = stagingDir;
+                stage = "starting Wine 11 version detection through Box64";
+                WineInstaller.findWineVersionAsync(context, runtimeStagingDir, wineInfo -> {
                     IMPORTING.set(false);
-                    if (wineInfo == null || !"11.0".equals(wineInfo.fullVersion())) {
-                        FileUtils.delete(stagingDir);
-                        Log.e(TAG, "Imported runtime did not identify itself as Wine 11.0");
+                    if (wineInfo == null) {
+                        setLastError("The package was extracted, but Winlator could not run 'wine --version' through Box64. The runtime launch or its Linux dependencies need investigation.");
+                        FileUtils.delete(runtimeStagingDir);
                         deliver(callback, null);
                         return;
                     }
+                    if (!"11.0".equals(wineInfo.fullVersion())) {
+                        setLastError("The runtime started but reported Wine " + wineInfo.fullVersion() + " instead of Wine 11.0.");
+                        FileUtils.delete(runtimeStagingDir);
+                        deliver(callback, null);
+                        return;
+                    }
+                    lastError = "";
                     deliver(callback, wineInfo);
                 });
             }
             catch (Exception exception) {
                 FileUtils.delete(archiveFile);
                 FileUtils.delete(stagingDir);
+                String detail = exception.getMessage();
+                if (detail == null || detail.trim().isEmpty()) detail = exception.getClass().getSimpleName();
+                setLastError("Failed while " + stage + ": " + detail);
                 Log.e(TAG, "Wine 11 manual import failed", exception);
                 IMPORTING.set(false);
                 deliver(callback, null);
