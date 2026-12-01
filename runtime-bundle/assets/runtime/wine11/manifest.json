@@ -1,18 +1,28 @@
 {
   "schema": 1,
-  "runtime_id": "wine-11-arm64-host-x86_64-guest",
+  "runtime_id": "wine-11.0-box64-x86_64",
+  "runtime_version": "11.0",
   "version_prefix": "11.",
-  "host_abi": "arm64-v8a",
-  "guest_architectures": ["x86_64", "i386"],
+  "source_repository": "https://github.com/wine-mirror/wine",
+  "source_tag": "wine-11.0",
+  "source_commit": "db11d0fe6a169c457e23d007e20404643d067aa8",
+  "host_abi": "x86_64-linux-gnu",
+  "device_abi": "arm64-v8a",
+  "execution_layer": "box64",
+  "guest_architectures": [
+    "x86_64",
+    "i386"
+  ],
   "compression": "zstd",
   "archive": "runtime/wine11/wine11-runtime.tzst",
   "sha256": "REPLACE_WITH_64_HEX_DIGEST",
   "bundle_state": "payload-not-included",
-  "archive_layout": "Wine runtime root must contain bin/, lib/, and the host-side ARM64 Wine executables directly at the archive root.",
+  "archive_layout": "Archive root contains bin/wine (Linux x86-64 ELF), lib/wine/x86_64-unix, lib/wine/x86_64-windows, and lib/wine/i386-windows. Extracted to Winlator's versioned /opt/installed-wine directory and launched by Box64.",
   "notes": [
-    "Do not change bundle_state to ready until the archive is present and SHA-256 matches.",
-    "The runtime must be built for Android/Linux ARM64 host ABI with x86 and x86_64 Windows guest support.",
-    "The installer detects the actual Wine version using Winlator's WineInstaller before prefix generation.",
-    "Prefix generation and container-pattern creation are delegated to upstream WineInstaller.generateWineprefix()."
+    "This is an x86-64 Linux/glibc Wine host runtime packaged for arm64-v8a Android devices; Box64 executes the Wine host binaries.",
+    "Wine 11 new WoW64 mode supplies x86_64 and i386 Windows guest support without a separate 32-bit Unix Wine host.",
+    "ARM64EC is intentionally not built or selected.",
+    "Do not change bundle_state to ready until the build workflow created the archive, validated the ELF machine type, checked dependencies, and recorded the actual SHA-256.",
+    "The runtime is staged and version-detected by Winlator's WineInstaller. Prefix generation and container-pattern creation remain delegated to WineInstaller.generateWineprefix()."
   ]
 }
