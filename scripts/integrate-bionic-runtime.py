@@ -394,4 +394,301 @@ s = replace_once(s, "    private void exit() {\n        winHandler.stop();",
     "XServer reset active RootFS")
 path.write_text(s, encoding="utf-8")
 
-print("Integrated separate Bionic roots, per-container ABI persistence, Proton prefix creation and the native FEXCore launcher.")
+
+# 5) Add explicit manual import actions; large ImageFS/runtime payloads stay outside the APK.
+settings_file = JAVA / "SettingsFragment.java"
+settings = settings_file.read_text(encoding="utf-8")
+settings = replace_once(settings, "import com.winlator.core.AppUtils;\n",
+    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\n",
+    "Settings Bionic installer import")
+settings = replace_once(settings, "import android.widget.TextView;\n",
+    "import android.widget.TextView;\nimport android.widget.Toast;\n",
+    "Settings Toast import")
+settings = replace_once(settings, "    private Callback<Uri> selectWineFileCallback;\n",
+    """    private Callback<Uri> selectWineFileCallback;
+    private enum BionicImportKind { IMAGEFS, PROTON, FEXCORE }
+    private BionicImportKind pendingBionicImport;
+""", "Settings pending Bionic import")
+settings = replace_method(settings, "    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data)", """    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        if (requestCode != MainActivity.OPEN_FILE_REQUEST_CODE) return;
+        if (pendingBionicImport != null) {
+            BionicImportKind kind = pendingBionicImport;
+            pendingBionicImport = null;
+            if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+            Context context = getContext();
+            preloaderDialog.show(R.string.preparing_installation);
+            BionicRuntimeInstaller.ResultCallback callback = (success, detail) -> {
+                preloaderDialog.closeOnUiThread();
+                if (getActivity() == null) return;
+                getActivity().runOnUiThread(() -> Toast.makeText(getActivity(),
+                        (success ? "Imported: " : "Import failed: ") + detail,
+                        Toast.LENGTH_LONG).show());
+            };
+            if (kind == BionicImportKind.IMAGEFS)
+                BionicRuntimeInstaller.importImageFsAsync(context, data.getData(), callback);
+            else if (kind == BionicImportKind.PROTON)
+                BionicRuntimeInstaller.importProtonWcpAsync(context, data.getData(), callback);
+            else
+                BionicRuntimeInstaller.importFexCoreAsync(context, data.getData(), "2611", callback);
+            return;
+        }
+        if (resultCode == Activity.RESULT_OK) {
+            try {
+                if (selectWineFileCallback != null && data != null) selectWineFileCallback.call(data.getData());
+            } catch (Exception e) {
+                AppUtils.showToast(getContext(), R.string.unable_to_import_profile);
+            }
+        }
+        selectWineFileCallback = null;
+    }""", "Settings Bionic import callback")
+settings = replace_once(settings,
+    "        preferences = PreferenceManager.getDefaultSharedPreferences(context);\n",
+    """        preferences = PreferenceManager.getDefaultSharedPreferences(context);
+        view.findViewById(R.id.BTImportBionicImageFs).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.IMAGEFS));
+        view.findViewById(R.id.BTImportArm64EcProton).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.PROTON));
+        view.findViewById(R.id.BTImportFexCore2611).setOnClickListener(v -> selectBionicRuntimeFile(BionicImportKind.FEXCORE));
+""", "Settings Bionic import click listeners")
+settings = replace_once(settings,
+    "    private void loadGamepadModelSpinner(Spinner sGamepadModel) {",
+    """    private void selectBionicRuntimeFile(BionicImportKind kind) {
+        pendingBionicImport = kind;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        getActivity().startActivityFromFragment(this, intent, MainActivity.OPEN_FILE_REQUEST_CODE);
+    }
+
+    private void loadGamepadModelSpinner(Spinner sGamepadModel) {""",
+    "Settings Bionic file picker")
+settings_file.write_text(settings, encoding="utf-8")
+
+settings_xml_file = RES / "layout/settings_fragment.xml"
+settings_xml = settings_xml_file.read_text(encoding="utf-8")
+settings_xml = replace_once(settings_xml,
+    """                    <View style="@style/FieldSeparator" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_horizontal">
+
+                        <Button
+                            style="@style/ButtonNeutral"
+                            android:id="@+id/BTReinstallSystemFiles\"""",
+    """                    <View style="@style/FieldSeparator" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Bionic / ARM64EC runtime imports" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Import large runtime components manually. They are stored separately from the APK." />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTImportBionicImageFs"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Import Bionic ImageFS (.txz / .tzst)" />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTImportArm64EcProton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Import Proton ARM64EC (.wcp)" />
+
+                    <Button
+                        style="@style/ButtonNeutral"
+                        android:id="@+id/BTImportFexCore2611"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Import FEXCore 2611 (.tzst)" />
+
+                    <View style="@style/FieldSeparator" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_horizontal">
+
+                        <Button
+                            style="@style/ButtonNeutral"
+                            android:id="@+id/BTReinstallSystemFiles\""",
+    "Settings Bionic manual import UI")
+settings_xml_file.write_text(settings_xml, encoding="utf-8")
+
+# 6) Add per-container ABI/runtime selection. ABI is locked for existing containers.
+detail_file = JAVA / "ContainerDetailFragment.java"
+detail = detail_file.read_text(encoding="utf-8")
+detail = replace_once(detail, "import com.winlator.core.AppUtils;\n",
+    "import com.winlator.core.AppUtils;\nimport com.winlator.core.BionicRuntimeInstaller;\n",
+    "Container detail Bionic import")
+detail = replace_once(detail, "import android.widget.TextView;\n",
+    "import android.widget.TextView;\nimport android.widget.Toast;\n",
+    "Container detail Toast")
+detail = replace_once(detail,
+    """        final Spinner sWineVersion = view.findViewById(R.id.SWineVersion);
+        if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);
+""",
+    """        final Spinner sWineVersion = view.findViewById(R.id.SWineVersion);
+        if (wineInfos.size() > 1) loadWineVersionSpinner(view, sWineVersion, wineInfos);
+
+        final Spinner sContainerVariant = view.findViewById(R.id.SContainerVariant);
+        ArrayList<String> variants = new ArrayList<>(Arrays.asList("glibc + Box64", "Bionic + Proton ARM64EC / FEXCore"));
+        sContainerVariant.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, variants));
+
+        final ArrayList<String> installedProtonIds = BionicRuntimeInstaller.getInstalledProtonIds(context);
+        final ArrayList<String> installedFexVersions = BionicRuntimeInstaller.getInstalledFexCoreVersions(context);
+        final boolean bionicReady = BionicRuntimeInstaller.isImageFsReady(context)
+                && !installedProtonIds.isEmpty() && !installedFexVersions.isEmpty();
+
+        final Spinner sProtonRuntime = view.findViewById(R.id.SProtonRuntime);
+        sProtonRuntime.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, installedProtonIds));
+        final Spinner sFexCoreVersion = view.findViewById(R.id.SFexCoreVersion);
+        sFexCoreVersion.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, installedFexVersions));
+        final Spinner sFexCorePreset = view.findViewById(R.id.SFexCorePreset);
+        ArrayList<String> fexPresets = new ArrayList<>(Arrays.asList("STABILITY", "COMPATIBILITY", "INTERMEDIATE", "PERFORMANCE", "EXTREME"));
+        sFexCorePreset.setAdapter(new ArrayAdapter<>(context, android.R.layout.simple_spinner_dropdown_item, fexPresets));
+
+        if (isEditMode()) {
+            sContainerVariant.setSelection(container.isBionic() ? 1 : 0);
+            sContainerVariant.setEnabled(false);
+            if (container.isBionic()) {
+                AppUtils.setSpinnerSelectionFromValue(sProtonRuntime, container.getWineVersion());
+                AppUtils.setSpinnerSelectionFromValue(sFexCoreVersion, container.getFexCoreVersion());
+                AppUtils.setSpinnerSelectionFromValue(sFexCorePreset, container.getFexCorePreset());
+                sProtonRuntime.setEnabled(false);
+            }
+        } else {
+            sContainerVariant.setSelection(bionicReady ? 1 : 0);
+        }
+
+        Runnable updateRuntimeVisibility = () -> {
+            boolean bionic = sContainerVariant.getSelectedItemPosition() == 1;
+            view.findViewById(R.id.LLBionicContainerOptions).setVisibility(bionic ? View.VISIBLE : View.GONE);
+            view.findViewById(R.id.LLWineVersion).setVisibility(!bionic && wineInfos.size() > 1 ? View.VISIBLE : View.GONE);
+        };
+        sContainerVariant.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View item, int position, long id) {
+                if (position == 1 && !bionicReady) {
+                    Toast.makeText(context, "Import Bionic ImageFS, Proton ARM64EC and FEXCore from Settings first.", Toast.LENGTH_LONG).show();
+                    sContainerVariant.setSelection(0);
+                    return;
+                }
+                updateRuntimeVisibility.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        updateRuntimeVisibility.run();
+""",
+    "Container detail ABI and runtime selector")
+detail = replace_once(detail,
+    "                    container.setGraphicsDriver(graphicsDriver);\n",
+    """                    if (container.isBionic()) {
+                        container.setGraphicsDriver(GraphicsDrivers.GLADIO + "," + GraphicsDrivers.GLADIO);
+                        container.setDXWrapper(DXWrappers.WINED3D);
+                        if (sFexCoreVersion.getSelectedItem() != null)
+                            container.setFexCoreVersion(sFexCoreVersion.getSelectedItem().toString());
+                        if (sFexCorePreset.getSelectedItem() != null)
+                            container.setFexCorePreset(sFexCorePreset.getSelectedItem().toString());
+                    } else container.setGraphicsDriver(graphicsDriver);
+""",
+    "Bionic edit uses Mali-safe fallback")
+detail = replace_once(detail,
+    """                    data.put("desktopTheme", desktopTheme);
+
+                    if (wineInfos.size() > 1) {
+                        data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
+                    }""",
+    """                    data.put("desktopTheme", desktopTheme);
+
+                    boolean createBionic = sContainerVariant.getSelectedItemPosition() == 1;
+                    if (createBionic) {
+                        if (!bionicReady || sProtonRuntime.getSelectedItem() == null || sFexCoreVersion.getSelectedItem() == null) {
+                            Toast.makeText(context, "Bionic runtime components are incomplete. Import them in Settings.", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        data.put("containerVariant", "bionic");
+                        data.put("wineVersion", sProtonRuntime.getSelectedItem().toString());
+                        data.put("fexcoreVersion", sFexCoreVersion.getSelectedItem().toString());
+                        data.put("fexcorePreset", sFexCorePreset.getSelectedItem().toString());
+                        data.put("graphicsDriver", GraphicsDrivers.GLADIO + "," + GraphicsDrivers.GLADIO);
+                        data.put("dxwrapper", DXWrappers.WINED3D);
+                    } else {
+                        data.put("containerVariant", "glibc");
+                        if (wineInfos.size() > 1) {
+                            data.put("wineVersion", wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier());
+                        }
+                    }""",
+    "Create container ABI selection")
+detail_file.write_text(detail, encoding="utf-8")
+
+detail_xml_file = RES / "layout/container_detail_fragment.xml"
+detail_xml = detail_xml_file.read_text(encoding="utf-8")
+detail_xml = replace_once(detail_xml,
+    """            <EditText
+                style="@style/EditText"
+                android:id="@+id/ETName"
+                android:inputType="textCapSentences" />
+""",
+    """            <EditText
+                style="@style/EditText"
+                android:id="@+id/ETName"
+                android:inputType="textCapSentences" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Execution runtime" />
+
+            <Spinner
+                style="@style/ComboBox"
+                android:id="@+id/SContainerVariant"
+                android:layout_width="match_parent" />
+
+            <LinearLayout
+                android:id="@+id/LLBionicContainerOptions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Proton ARM64EC runtime" />
+                <Spinner
+                    style="@style/ComboBox"
+                    android:id="@+id/SProtonRuntime"
+                    android:layout_width="match_parent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="FEXCore version" />
+                <Spinner
+                    style="@style/ComboBox"
+                    android:id="@+id/SFexCoreVersion"
+                    android:layout_width="match_parent" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="FEXCore preset (Extreme is experimental)" />
+                <Spinner
+                    style="@style/ComboBox"
+                    android:id="@+id/SFexCorePreset"
+                    android:layout_width="match_parent" />
+            </LinearLayout>
+""",
+    "Container detail Bionic UI")
+detail_xml_file.write_text(detail_xml, encoding="utf-8")
+
+print("Integrated Bionic runtime import UI and per-container ARM64EC/FEXCore selection.")
+
