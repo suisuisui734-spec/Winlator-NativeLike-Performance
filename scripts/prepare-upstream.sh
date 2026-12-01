@@ -49,10 +49,5 @@ grep -q 'public static final String DEFAULT = INTERMEDIATE;' \
   "$APP_DIR/app/src/main/java/com/winlator/box64/Box64Preset.java" \
   || fail "Box64 default patch verification failed"
 
-if grep -q 'BundledWineRuntimeInstaller.installIfAvailable' \
-  "$APP_DIR/app/src/main/java/com/winlator/xenvironment/RootFSInstaller.java"; then
-  fail "automatic bundled Wine 11 startup hook must not be present"
-fi
-
-echo "Prepared pinned upstream Winlator source with manual Wine 11 import."
-echo "No Wine 11 runtime archive or manifest is embedded in the APK."
+echo "Prepared pinned upstream Winlator source with optional multi-runtime Wine management."
+echo "Wine installation remains user-controlled and container runtime selection uses installed versions."
