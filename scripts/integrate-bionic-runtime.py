@@ -476,7 +476,7 @@ settings_xml = replace_once(settings_xml,
                         <Button
                             style="@style/ButtonNeutral"
                             android:id="@+id/BTReinstallSystemFiles"
-    """,",
+    """,
     """                    <View style="@style/FieldSeparator" />
 
                     <TextView
@@ -520,7 +520,8 @@ settings_xml = replace_once(settings_xml,
 
                         <Button
                             style="@style/ButtonNeutral"
-                            android:id="@+id/BTReinstallSystemFiles\""",
+                            android:id="@+id/BTReinstallSystemFiles"
+    """,,
     "Settings Bionic manual import UI")
 settings_xml_file.write_text(settings_xml, encoding="utf-8")
 
