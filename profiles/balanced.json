@@ -1,0 +1,8 @@
+{
+  "name": "Balanced",
+  "description": "Balanced responsiveness, compatibility, and sustained thermals.",
+  "box64_preset": "Intermediate",
+  "prefer_supported_graphics_path": true,
+  "allow_fallback": true,
+  "experimental_features": false
+}
