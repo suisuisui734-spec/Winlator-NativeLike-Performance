@@ -293,12 +293,15 @@ public final class OnlineWineRuntimeManager {
     }
 
     private static void showMessage(Activity activity, String title, String message) {
-        if (activity == null || activity.isFinishing()) return;
-        ContentDialog dialog = new ContentDialog(activity);
-        dialog.setTitle(title);
-        dialog.setMessage(message);
-        dialog.findViewById(R.id.BTCancel).setVisibility(View.GONE);
-        dialog.show();
+        if (activity == null) return;
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing()) return;
+            ContentDialog dialog = new ContentDialog(activity);
+            dialog.setTitle(title);
+            dialog.setMessage(message);
+            dialog.findViewById(R.id.BTCancel).setVisibility(View.GONE);
+            dialog.show();
+        });
     }
 
     private static final class RuntimePackage {
