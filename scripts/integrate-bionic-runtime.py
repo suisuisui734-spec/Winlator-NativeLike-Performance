@@ -358,9 +358,25 @@ path.write_text(s, encoding="utf-8")
 # Keep the Containers list independent from whichever runtime was last active.
 path = JAVA / "ContainersFragment.java"
 s = path.read_text(encoding="utf-8")
+s = replace_once(s, "import android.widget.TextView;\\n",
+    "import android.widget.TextView;\\nimport android.widget.Toast;\\n",
+    "ContainersFragment runtime warning Toast")
+s = replace_once(s, "import com.winlator.xenvironment.RootFS;\\n",
+    "import com.winlator.xenvironment.RootFS;\\nimport com.winlator.core.BionicRuntimeInstaller;\\nimport com.winlator.core.BionicRuntimeSetupManager;\\n",
+    "ContainersFragment Bionic runtime imports")
 s = replace_once(s, "        if (!RootFS.find(getContext()).isValid()) return false;\n",
-    "        if (!RootFS.find(getContext(), false).isValid()) return false;\n",
-    "ContainersFragment always checks the glibc installation root")
+    """        Context runtimeContext = getContext();
+        if (runtimeContext == null) return false;
+        boolean glibcReady = RootFS.find(runtimeContext, false).isValid();
+        boolean bionicReady = BionicRuntimeInstaller.isImageFsReady(runtimeContext)
+                || BionicRuntimeSetupManager.hasBundledPayloads(runtimeContext);
+        if (!glibcReady && !bionicReady) {
+            Toast.makeText(runtimeContext,
+                    "No container runtime is installed or embedded in this APK.",
+                    Toast.LENGTH_LONG).show();
+            return true;
+        }""",
+    "ContainersFragment accepts the embedded Bionic runtime")
 s = replace_once(s, "    private void loadContainersList() {\n        ArrayList<Container> containers = manager.getContainers();\n        recyclerView.setAdapter(new ContainersAdapter(containers));\n        if (containers.isEmpty()) emptyTextView.setVisibility(View.VISIBLE);\n    }",
     """    @Override
     public void onResume() {
