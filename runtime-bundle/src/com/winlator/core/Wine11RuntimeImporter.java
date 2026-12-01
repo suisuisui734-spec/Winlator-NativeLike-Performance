@@ -361,6 +361,15 @@ public final class Wine11RuntimeImporter {
         requireDirectory(stagingDir, "lib/wine/x86_64-unix");
         requireDirectory(stagingDir, "lib/wine/x86_64-windows");
         requireDirectory(stagingDir, "lib/wine/i386-windows");
+
+        // Wine dynamically dlopens ntdll.so immediately after starting its
+        // host loader. A missing or wrong-architecture file must be rejected
+        // before Box64 is launched, not reported as a generic version-probe
+        // failure after the archive has already been extracted.
+        File ntdll = new File(stagingDir, "lib/wine/x86_64-unix/ntdll.so");
+        if (!isX86_64Elf(ntdll)) {
+            throw new IOException("Wine runtime is missing a valid x86-64 lib/wine/x86_64-unix/ntdll.so");
+        }
     }
 
     private static boolean isX86_64Elf(File file) {
