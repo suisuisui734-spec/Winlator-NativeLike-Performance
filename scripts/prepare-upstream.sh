@@ -35,6 +35,30 @@ fi
 
 python3 "$WINE11_INTEGRATION"
 
+# The Wine runtime is already Zstandard-compressed. Prevent AGP from trying
+# to recompress the large .tzst asset into the APK (which previously exhausted
+# the Gradle daemon heap during :app:compressDebugAssets).
+APP_BUILD_FILE="$APP_DIR/app/build.gradle"
+python3 - "$APP_BUILD_FILE" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+block = """    androidResources {
+        noCompress += ['tzst']
+    }
+
+"""
+if "noCompress += ['tzst']" not in text:
+    anchor = "android {\n"
+    if text.count(anchor) != 1:
+        raise SystemExit("ERROR: Android build.gradle android block anchor changed")
+    text = text.replace(anchor, anchor + block, 1)
+    path.write_text(text, encoding="utf-8")
+print("Configured .tzst as an uncompressed APK asset.")
+PY
+
 grep -q 'public static final String DEFAULT = INTERMEDIATE;' \
   "$APP_DIR/app/src/main/java/com/winlator/box64/Box64Preset.java" \
   || fail "Box64 default patch verification failed"
