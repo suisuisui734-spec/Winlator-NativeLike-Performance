@@ -1,4 +1,4 @@
-name: Android debug build - Bionic ARM64EC runtime
+name: Android debug build - NativeLike Bionic Proton ARM64EC
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bionic-arm64ec-build-${{ github.ref }}
+  group: nativelike-bionic-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
     env:
       GRADLE_OPTS: -Xmx5g -Dfile.encoding=UTF-8
     steps:
-      - name: Checkout project (Bionic upstream is pinned by prepare-upstream)
+      - name: Checkout NativeLike project with recursive Bionic submodules
         uses: actions/checkout@v4
         with:
           submodules: recursive
@@ -49,23 +49,26 @@ jobs:
           test -f scripts/patch-bionic-runtime.py
           test -f scripts/validate-bionic-arm64ec.py
 
-      - name: Clone pinned Bionic Winlator and apply Proton ARM64EC integration
+      - name: Prepare pinned Pipetto Bionic CMod and online Proton integration
         run: bash scripts/prepare-upstream.sh
 
-      - name: Build Bionic standard debug APK
+      - name: Build NativeLike Bionic debug APK
         working-directory: upstream/winlator
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleStandardDebug --no-daemon --max-workers=1 --stacktrace
+          ./gradlew :app:assembleDebug --no-daemon --max-workers=1 --stacktrace
 
-      - name: Verify APK output
+      - name: Verify APK output and package identity
         run: |
-          test -n "$(find upstream/winlator/app/build/outputs/apk/standard/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
+          APK="$(find upstream/winlator/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
+          test -n "$APK"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "com.winlator.nativelikeperformance"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-label "$APK" | grep -Fx "Winlator NativeLike Performance"
 
-      - name: Upload Bionic debug APK
+      - name: Upload NativeLike Bionic debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: winlator-bionic-proton-arm64ec-debug
-          path: upstream/winlator/app/build/outputs/apk/standard/debug/*.apk
+          name: winlator-nativelike-bionic-proton-arm64ec-debug
+          path: upstream/winlator/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
