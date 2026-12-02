@@ -1,4 +1,4 @@
-name: Android debug build - Stable container lifecycle
+name: Android debug build - Bionic ARM64EC runtime
 
 on:
   push:
@@ -10,63 +10,63 @@ permissions:
   contents: read
 
 concurrency:
-  group: stable-container-build-${{ github.ref }}
+  group: bionic-arm64ec-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-debug:
+  build-bionic-debug:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      GRADLE_OPTS: -Xmx5g -Dfile.encoding=UTF-8
     steps:
-      - name: Checkout project and recursive upstream submodules
+      - name: Checkout project (Bionic upstream is pinned by prepare-upstream)
         uses: actions/checkout@v4
         with:
-          submodules: recursive
-          fetch-depth: 0
+          submodules: false
+          fetch-depth: 1
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
-      - name: Locate preinstalled Android SDK
-        shell: bash
-        run: |
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager | sort -V | tail -n 1)"
-          test -n "$SDKMANAGER"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          yes | "$SDKMANAGER" --licenses || true
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
 
-      - name: Install pinned Android build tools
+      - name: Install pinned Android build dependencies
         run: |
           sdkmanager --install \
-            "platforms;android-35" \
+            "platforms;android-34" \
             "build-tools;35.0.0" \
-            "ndk;24.0.8215888" \
-            "cmake;3.22.1"
+            "cmake;3.22.1" \
+            "ndk;29.0.14206865"
 
-      - name: Validate project configuration and scripts
+      - name: Validate project scripts
         run: |
           python3 -m py_compile scripts/*.py
-          test -f scripts/validate-upstream-containers.py
+          test -f scripts/patch-bionic-runtime.py
+          test -f scripts/validate-bionic-arm64ec.py
 
-      - name: Prepare pinned official Winlator (no experimental runtime patches)
+      - name: Clone pinned Bionic Winlator and apply Proton ARM64EC integration
         run: bash scripts/prepare-upstream.sh
 
-      - name: Build debug APK
-        working-directory: upstream/winlator/app
+      - name: Build Bionic standard debug APK
+        working-directory: upstream/winlator-bionic
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --max-workers=1 assembleDebug
+          ./gradlew :app:assembleStandardDebug --no-daemon --max-workers=1 --stacktrace
 
-      - name: Upload debug APK
+      - name: Verify APK output
+        run: |
+          test -n "$(find upstream/winlator-bionic/app/build/outputs/apk/standard/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
+
+      - name: Upload Bionic debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: winlator-stable-container-debug
-          path: upstream/winlator/app/app/build/outputs/apk/debug/*.apk
+          name: winlator-bionic-proton-arm64ec-debug
+          path: upstream/winlator-bionic/app/build/outputs/apk/standard/debug/*.apk
           if-no-files-found: error
           retention-days: 14
