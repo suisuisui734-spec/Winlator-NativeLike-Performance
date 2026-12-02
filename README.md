@@ -10,6 +10,14 @@ Android-only Bionic build under the **Winlator NativeLike Performance** identity
 - Emulator: FEXCore selection and FEXCore component manager are retained for ARM64EC; the launcher selects the FEX HODLL path when FEXCore is active.
 - Container creation: the selected Wine/Proton version's own prefix pack is expanded into the container. Containers are read again when the Containers tab resumes.
 
+## Content catalog and runtime selection
+
+The Contents screen uses the maintained Winlator-CMOD catalog at
+`https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json`.
+A saved custom catalog URL is tried first; when it is unavailable or does not return usable records, the app retries the default catalog. The catalog is parsed only for content types supported by this source base.
+
+The container Wine/Proton selector lists only locally installed profiles whose runtime binary directory, library directory, and `prefixPack` file are present. Downloadable remote catalog entries are not treated as installed runtimes. The removed built-in Proton 9 selectors are not offered.
+
 ## Online Proton ARM64EC
 
 The Components screen has a **Download Latest Proton ARM64EC** action. It queries the GameNative Proton Wine latest-release API and selects only the Winlator CMod asset matching `proton-wine-*-arm64ec.wcp.xz`.
