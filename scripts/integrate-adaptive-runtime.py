@@ -89,13 +89,44 @@ if detector_file.exists():
 else:
     write(detector_file, detector_source)
 
-# Launcher: persist DynaCache separately for each container and Box64 version.
+# Build an explicit cache namespace. The container directory is supplied by the
+# launch activity, while Box64 and Wine identities prevent cross-version reuse.
+cache_layout_file = JAVA / "box64/Box64CacheLayout.java"
+cache_layout_source = r'''package com.winlator.box64;
+
+import java.io.File;
+
+/** Builds a private DynaCache directory for one container and runtime pair. */
+public final class Box64CacheLayout {
+    private Box64CacheLayout() {}
+
+    private static String safeSegment(String value) {
+        if (value == null || value.trim().isEmpty()) return "default";
+        String safe = value.replaceAll("[^A-Za-z0-9._-]", "_");
+        if (safe.equals(".") || safe.equals("..")) return "default";
+        return safe;
+    }
+
+    public static File directory(File containerRoot, String box64Version, String wineRuntime) {
+        if (containerRoot == null) throw new IllegalArgumentException("containerRoot is required");
+        return new File(new File(new File(new File(containerRoot, ".cache/box64"),
+                safeSegment(box64Version)), safeSegment(wineRuntime)), "");
+    }
+}
+'''
+if cache_layout_file.exists():
+    if read(cache_layout_file) != cache_layout_source:
+        fail("refusing to overwrite unexpected Box64CacheLayout implementation")
+else:
+    write(cache_layout_file, cache_layout_source)
+
+# Launcher: persist DynaCache separately for each container, Box64 and Wine runtime.
 launcher_file = JAVA / "xenvironment/components/GuestProgramLauncherComponent.java"
 value = read(launcher_file)
 value = replace_once(
     value,
     "import com.winlator.box64.Box64PresetManager;",
-    "import com.winlator.box64.Box64PresetManager;\nimport com.winlator.box64.GameRuntimeProfileDetector;",
+    "import com.winlator.box64.Box64PresetManager;\nimport com.winlator.box64.Box64CacheLayout;\nimport com.winlator.box64.GameRuntimeProfileDetector;",
     "adaptive detector import",
 )
 value = replace_once(
@@ -104,6 +135,8 @@ value = replace_once(
     private Callback<Integer> terminationCallback;''',
     '''    private String box64Preset = Box64Preset.CONSERVATIVE;
     private String gameExecutablePath;
+    private File dynaCacheContainerDir;
+    private String dynaCacheWineRuntime;
     private Callback<Integer> terminationCallback;''',
     "launcher game executable field",
 )
@@ -122,6 +155,11 @@ value = replace_once(
         this.gameExecutablePath = gameExecutablePath;
     }
 
+    public void setDynaCacheIdentity(File containerDir, String wineRuntime) {
+        this.dynaCacheContainerDir = containerDir;
+        this.dynaCacheWineRuntime = wineRuntime;
+    }
+
     private int execGuestProgram() {''',
     "launcher game executable setter",
 )
@@ -134,10 +172,12 @@ value = replace_once(
         envVars.put("BOX64_DYNACACHE", "1");
         envVars.put("BOX64_DYNACACHE_LIMIT", "512");
         String box64Version = preferences.getString("box64_version", DefaultVersion.BOX64);
-        File dynacacheDir = new File(rootFS.getRootDir(),
-                RootFS.HOME_PATH+"/.cache/box64/"+box64Version);
-        if (dynacacheDir.isDirectory() || dynacacheDir.mkdirs()) {
-            envVars.put("BOX64_DYNACACHE_FOLDER", dynacacheDir.getAbsolutePath());
+        if (dynaCacheContainerDir != null) {
+            File dynacacheDir = Box64CacheLayout.directory(
+                    dynaCacheContainerDir, box64Version, dynaCacheWineRuntime);
+            if (dynacacheDir.isDirectory() || dynacacheDir.mkdirs()) {
+                envVars.put("BOX64_DYNACACHE_FOLDER", dynacacheDir.getAbsolutePath());
+            }
         }''',
     "enable bounded Box64 DynaCache",
 )
@@ -197,18 +237,20 @@ detector = read(detector_file)
 checks = {
     "DynaCache is enabled": 'envVars.put("BOX64_DYNACACHE", "1");' in launcher,
     "DynaCache storage is bounded": 'envVars.put("BOX64_DYNACACHE_LIMIT", "512");' in launcher,
-    "DynaCache isolated by Box64 version": '"/.cache/box64/"+box64Version' in launcher,
+    "DynaCache uses explicit container identity": 'setDynaCacheIdentity(File containerDir, String wineRuntime)' in launcher,
+    "DynaCache directory uses container, Box64 and Wine identity": 'Box64CacheLayout.directory(' in launcher and 'dynaCacheContainerDir, box64Version, dynaCacheWineRuntime' in launcher,
     "DynaCache is no longer hard-disabled": 'envVars.put("BOX64_DYNACACHE", "0");' not in launcher,
     "Unity marker detection is conservative": 'hasFile(directory, "UnityPlayer.dll")' in detector and 'hasFile(directory, "GameAssembly.dll")' in detector,
     "Unity profile changes only BIGBLOCK": 'envVars.put("BOX64_DYNAREC_BIGBLOCK", bigBlock);' in launcher,
     "engine override gated to NativeLike": 'Box64Preset.NATIVELIKE.equals(box64Preset)' in launcher,
     "selected executable is passed to launcher": 'setGameExecutablePath(gameExecutablePath)' in activity,
+    "active container and Wine runtime are passed to launcher": 'setDynaCacheIdentity(container.getRootDir(), container.getWineVersion())' in activity,
     "explicit container env vars still override automatic choice": launcher.index('envVars.putAll(this.envVars)') > launcher.index('addBox64EnvVars(envVars)'),
 }
 for name, passed in checks.items():
     if not passed:
         fail(f"adaptive runtime integration verification failed: {name}")
 
-print("Integrated bounded per-container/per-Box64-version DynaCache.")
+print("Integrated bounded DynaCache isolated by container, Box64 version and Wine runtime.")
 print("Integrated conservative Unity/JIT DynaRec BIGBLOCK selection.")
 print("Unknown games retain NativeLike Balanced; custom container env vars retain final precedence.")
