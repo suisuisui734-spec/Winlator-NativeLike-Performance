@@ -39,6 +39,8 @@ jobs:
 
       - name: Install pinned Android build tools
         run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd
           sdkmanager --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
@@ -52,6 +54,7 @@ jobs:
           test -f scripts/integrate-multi-runtime.py
           test -f scripts/integrate-nativelike-performance.py
           test -f scripts/validate-bionic-port-readiness.py
+          test -f scripts/verify-wcp-candidates.py
           ! test -f scripts/integrate-manual-wine11.py
           ! test -f scripts/build-wine11-runtime.sh
           grep -q 'brunodev85/winlator.git' .gitmodules
@@ -62,6 +65,9 @@ jobs:
 
       - name: Audit Bionic port readiness while preserving Official source
         run: python3 scripts/validate-bionic-port-readiness.py
+
+      - name: Verify pinned FEXCore and WoWBox64 WCP candidates
+        run: python3 scripts/verify-wcp-candidates.py
 
       - name: Build debug APK
         working-directory: upstream/winlator/app
