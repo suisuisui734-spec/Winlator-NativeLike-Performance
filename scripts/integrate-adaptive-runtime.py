@@ -227,6 +227,13 @@ value = replace_once(
             envVars.putAll(container.getEnvVars());''',
     "pass selected game executable into adaptive launcher",
 )
+value = replace_once(
+    value,
+    '''            guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());''',
+    '''            guestProgramLauncherComponent.setBox64Preset(shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset());
+            guestProgramLauncherComponent.setDynaCacheIdentity(container.getRootDir(), container.getWineVersion());''',
+    "pass active container and Wine identity to DynaCache",
+)
 write(activity_file, value)
 
 # Verify DynaCache is no longer disabled and AUTO detection is gated by the
