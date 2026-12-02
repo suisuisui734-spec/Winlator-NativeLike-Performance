@@ -8,6 +8,7 @@ EXPECTED_UPSTREAM_COMMIT="30aafbdb9eea47b92669201621e03cd2cf04540d"
 EXPECTED_APP_COMMIT="a030f552f452158a2db64fdb32b490fa19c0b48d"
 PATCH_FILE="$ROOT_DIR/patches/0001-box64-balanced-default.patch"
 MULTI_RUNTIME_INTEGRATION="$ROOT_DIR/scripts/integrate-multi-runtime.py"
+NATIVELIKE_INTEGRATION="$ROOT_DIR/scripts/integrate-nativelike-performance.py"
 
 fail() {
   echo "ERROR: $*" >&2
@@ -34,6 +35,7 @@ else
 fi
 
 python3 "$MULTI_RUNTIME_INTEGRATION"
+python3 "$NATIVELIKE_INTEGRATION"
 
 APP_JAVA="$APP_DIR/app/src/main/java/com/winlator"
 grep -q 'detectWineArchiveType' "$APP_JAVA/core/WineInstaller.java" \
@@ -55,9 +57,13 @@ grep -q 'wineInfos.get(sWineVersion.getSelectedItemPosition()).identifier()' "$A
 [ ! -f "$APP_JAVA/core/Wine11RuntimeImporter.java" ] \
   || fail "Wine 11-only importer must be removed"
 
-grep -q 'public static final String DEFAULT = INTERMEDIATE;' \
+grep -q 'public static final String DEFAULT = NATIVELIKE;' \
   "$APP_DIR/app/src/main/java/com/winlator/box64/Box64Preset.java" \
-  || fail "Box64 default patch verification failed"
+  || fail "NativeLike Balanced Box64 default verification failed"
 
-echo "Prepared pinned upstream Winlator source with optional multi-runtime Wine management."
-echo "Wine installation remains user-controlled and container runtime selection uses installed versions."
+grep -q "applicationId 'com.winlator.nativelikeperformance'" "$APP_DIR/app/build.gradle" \
+  || fail "NativeLike application ID was not integrated"
+grep -q '<string name="app_name">Winlator NativeLike Performance</string>' "$APP_DIR/app/src/main/res/values/strings.xml" \
+  || fail "NativeLike launcher label was not integrated"
+echo "Prepared pinned official Winlator with NativeLike identity, Box64 tuning and optional multi-runtime Wine management."
+echo "Stock Stability, Intermediate and Performance presets remain selectable."
