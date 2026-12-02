@@ -1,29 +1,29 @@
-# Winlator NativeLike Performance — Bionic ARM64EC
+# Winlator NativeLike Performance — Bionic Proton ARM64EC
 
-Android-only Bionic Winlator build. This project uses a pinned **Winlator Mali Bionic** source revision as the actual app base; it does not build the official glibc/Box64 app and then display a Bionic label.
+Android-only Bionic build under the **Winlator NativeLike Performance** identity.
 
-## Runtime model
+## Source and architecture
 
-- **Root filesystem:** Bionic ImageFs.
-- **Windows runtime:** Proton ARM64EC, downloaded on demand from the Online Runtime Manager.
-- **Current release feed:** GameNative Proton Wine releases, selecting only `proton-wine-*-arm64ec.wcp.xz`.
-- **Integrity:** runtime release asset must publish a SHA-256 digest; the downloaded archive is checked before extraction.
-- **Runtime installation:** the package is registered under a stable `proton-<version>-arm64ec` ID. The installer verifies that `bin/wine` and the runtime's own prefix pack are present.
-- **Container creation:** the selected Proton layer's prefix pack is extracted into the new container; container creation fails with a visible reason if the runtime or prefix is incomplete.
-- **Execution:** the Bionic ARM64EC launcher uses the selected Wine binary directly and sets the FEXCore HODLL path. It does not route ARM64EC Wine through Box64.
-- **FEXCore:** the Bionic source's FEXCore manager and launcher are retained. Bundled FEXCore remains available; online FEXCore profiles can be installed from the Components manager.
+- Base source: Pipetto-crypto Winlator Bionic CMod, pinned to `43d2bab51d0cceb5668e8dea9335085432dfad6c` (branch `winlator_bionic`).
+- Filesystem: Bionic ImageFs and its native installer. This is not the glibc build and does not use the Winlator Mali fork.
+- ARM64EC: the Bionic CMod ARM64EC Wine detection and direct launcher path are retained.
+- Emulator: FEXCore selection and FEXCore component manager are retained for ARM64EC; the launcher selects the FEX HODLL path when FEXCore is active.
+- Container creation: the selected Wine/Proton version's own prefix pack is expanded into the container. Containers are read again when the Containers tab resumes.
 
-## User flow
+## Online Proton ARM64EC
 
-1. Complete the Bionic ImageFs first-run setup.
-2. Open the container editor and tap **Download Wine/Proton**.
-3. Choose **GameNative Latest Proton ARM64EC**. The app downloads the latest compatible WCP.XZ, verifies SHA-256, extracts it and checks the Wine executable and prefix pack.
-4. Select the installed `proton-*-arm64ec` entry. The editor exposes the FEXCore selection for ARM64EC.
-5. Save the container. The app creates its directory and extracts that Proton version's matching prefix pack.
-6. Run the container. The Bionic launcher starts ARM64EC Wine directly with FEXCore.
+The Components screen has a **Download Latest Proton ARM64EC** action. It queries the GameNative Proton Wine latest-release API and selects only the Winlator CMod asset matching `proton-wine-*-arm64ec.wcp.xz`.
 
-## Build
+The downloader:
+1. Resolves the latest release at runtime, rather than pinning an old Proton archive into the APK.
+2. Requires GitHub's published SHA-256 digest and rejects the archive if its bytes or declared size do not match.
+3. Passes the verified WCP.XZ through the existing CMod profile parser, trust checks, Wine/prefix validation and installation flow.
+4. Leaves the runtime selectable in the existing Wine/Proton version selector. The matching prefix pack is used during container creation.
 
-The build uses the pinned Winlator Mali Bionic revision `0411a4b602ed00d71bef52e6a7ccb82a8e709b1a`. CI clones its recursive submodules, applies the runtime-manager/integrity patches, checks the container and ARM64EC launch contracts, and builds the `standardDebug` APK.
+The latest release checked while preparing this update is Proton Wine 11.0-3 (tag `proton-11.0-3-20261201`). The release also warns that the build is for testing and may cause instability, so the app fetches the current latest asset each time instead of treating this specific release as permanently current.
 
-Passing CI proves the source patches and APK compile. A real device launch test is still required to certify runtime behavior on the target phone.
+## Build and verification
+
+GitHub Actions checks out recursive submodules, validates the patched Bionic source, builds `:app:assembleDebug`, checks the APK's actual package ID and launcher label, and uploads the debug APK.
+
+A successful CI build validates compilation and package identity. It does not replace a real-device test of ImageFs installation, downloading the runtime, creating a container, and launching a Windows application.
