@@ -12,10 +12,21 @@ MAX_EXPANDED_BYTES = 64 * 1024 * 1024
 def fail(message: str) -> None:
     raise SystemExit("ERROR: " + message)
 
-def validate_member_name(name: str) -> None:
-    path = PurePosixPath(name)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+def validate_member_name(name: str) -> str:
+    # WCP tarballs commonly store root entries as "./profile.json" and
+    # "./system32/....". Normalize that harmless prefix, but reject traversal.
+    if not isinstance(name, str) or not name or name.startswith("/"):
         fail(f"unsafe archive member path: {name!r}")
+    raw_parts = name.split("/")
+    if any(part == ".." for part in raw_parts):
+        fail(f"unsafe archive member path: {name!r}")
+    path = PurePosixPath(name)
+    if path.is_absolute():
+        fail(f"unsafe archive member path: {name!r}")
+    normalized = path.as_posix()
+    if normalized in ("", "./"):
+        return "."
+    return normalized
 
 def inspect(candidate: dict) -> None:
     url = candidate.get("download_url", "")
@@ -43,19 +54,24 @@ def inspect(candidate: dict) -> None:
     try:
         with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r:") as archive:
             members = archive.getmembers()
-            names = set()
+            members_by_name = {}
             total = 0
             for member in members:
-                validate_member_name(member.name)
+                normalized_name = validate_member_name(member.name)
                 if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
                     fail(f"{candidate['name']}: unsupported link/special member {member.name!r}")
+                if normalized_name in members_by_name:
+                    fail(f"{candidate['name']}: duplicate normalized archive path {normalized_name!r}")
                 total += max(0, member.size)
-                names.add(member.name.lstrip("./"))
+                members_by_name[normalized_name] = member
             if total > MAX_EXPANDED_BYTES:
                 fail(f"{candidate['name']}: declared expanded size exceeds cap")
-            profile_file = archive.extractfile("profile.json")
+            profile_member = members_by_name.get("profile.json")
+            if profile_member is None or not profile_member.isfile():
+                fail(f"{candidate['name']}: root profile.json missing")
+            profile_file = archive.extractfile(profile_member)
             if profile_file is None:
-                fail(f"{candidate['name']}: profile.json missing")
+                fail(f"{candidate['name']}: unable to read profile.json")
             profile = json.loads(profile_file.read().decode("utf-8"))
     except (tarfile.TarError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         fail(f"{candidate['name']}: invalid WCP profile/archive: {exc}")
@@ -69,15 +85,16 @@ def inspect(candidate: dict) -> None:
         if not isinstance(entry, dict):
             fail(f"{candidate['name']}: invalid file mapping")
         source, target = entry.get("source", ""), entry.get("target", "")
-        validate_member_name(source)
+        normalized_source = validate_member_name(source)
         if not isinstance(target, str) or not (target.startswith("$" + "{system32}/") or target.startswith("$" + "{syswow64}/")):
             fail(f"{candidate['name']}: unexpected target mapping {target!r}")
-        if source not in names:
-            fail(f"{candidate['name']}: mapped source missing: {source}")
-        mapped.add(source)
+        source_member = members_by_name.get(normalized_source)
+        if source_member is None or not source_member.isfile():
+            fail(f"{candidate['name']}: mapped source missing or not a file: {source}")
+        mapped.add(normalized_source)
     if candidate["type"] == "FEXCore":
         required = {"system32/libarm64ecfex.dll", "system32/libwow64fex.dll"}
-        if not required.issubset(names) or not required.issubset(mapped):
+        if any(name not in members_by_name or not members_by_name[name].isfile() for name in required) or not required.issubset(mapped):
             fail(f"{candidate['name']}: required FEX DLLs missing or unmapped")
     print(f"PASS {candidate['name']}: sha256={digest}, type={profile['type']}, version={profile.get('versionName', '?')}, members={len(members)}")
 
