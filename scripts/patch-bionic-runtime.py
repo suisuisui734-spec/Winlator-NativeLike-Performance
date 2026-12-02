@@ -322,6 +322,26 @@ if "deleteDownloadedRuntimeArchive" not in value:
     value = value.replace(close, helper + close, 1)
 write(contentsFragment, value)
 
+# Do not signal success when promotion of the validated runtime package failed.
+contentsManager = JAVA / "contents/ContentsManager.java"
+value = read(contentsManager)
+old_rename = """        if (!getTmpDir(context).renameTo(installPath)) {
+            callback.onFailed(InstallFailedReason.ERROR_UNKNOWN, null);
+        }
+
+        callback.onSucceed(profile);"""
+new_rename = """        if (!getTmpDir(context).renameTo(installPath)) {
+            callback.onFailed(InstallFailedReason.ERROR_UNKNOWN, null);
+            return;
+        }
+
+        callback.onSucceed(profile);"""
+if old_rename in value:
+    value = value.replace(old_rename, new_rename, 1)
+elif new_rename not in value:
+    raise SystemExit("ERROR ContentsManager: install promotion anchor missing")
+write(contentsManager, value)
+
 # Keep the container editor open and surface a useful error when runtime/prefix
 # extraction fails; the original code silently navigated away on a null result.
 detail = JAVA / "ContainerDetailFragment.java"
