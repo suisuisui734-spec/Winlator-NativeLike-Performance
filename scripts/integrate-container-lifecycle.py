@@ -177,7 +177,7 @@ value = replace_once(
     "container Add readiness feedback",
 )
 if "import com.winlator.core.AppUtils;" not in value:
-    value = replace_once(value, "import com.winlator.contentdialog.StorageInfoDialog;", "import com.winlator.contentdialog.StorageInfoDialog;\\nimport com.winlator.core.AppUtils;", "ContainersFragment AppUtils import")
+    value = replace_once(value, "import com.winlator.contentdialog.StorageInfoDialog;", "import com.winlator.contentdialog.StorageInfoDialog;\nimport com.winlator.core.AppUtils;", "ContainersFragment AppUtils import")
 write(containers_file, value)
 
 # A failed container pattern extraction must leave the editor open and explain
@@ -271,7 +271,7 @@ for name, text in [
     marker = f'<string name="{name}">'
     if marker not in strings:
         anchor = '    <string name="unable_to_install_system_files">Unable to install system files</string>'
-        strings = replace_once(strings, anchor, anchor + f'\\n    <string name="{name}">{text}</string>', f"string resource {name}")
+        strings = replace_once(strings, anchor, anchor + f'\n    <string name="{name}">{text}</string>', f"string resource {name}")
 write(RES, strings)
 
 # Verify that all guards are present in the exact sources that Gradle compiles.
