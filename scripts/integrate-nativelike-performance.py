@@ -53,6 +53,17 @@ value = replace_once(
 )
 write(manifest, value)
 
+# Keep FileProvider authorities aligned in both the manifest and the Java call site.
+file_utils = JAVA / "core/FileUtils.java"
+value = read(file_utils)
+value = replace_once(
+    value,
+    '"com.winlator.FileProvider"',
+    '"com.winlator.nativelikeperformance.FileProvider"',
+    "FileProvider authority in Java",
+)
+write(file_utils, value)
+
 strings = RES / "values/strings.xml"
 value = read(strings)
 value = replace_once(
@@ -136,6 +147,7 @@ required_pairs = {
     "application ID": "applicationId 'com.winlator.nativelikeperformance'" in gradle,
     "launcher label": '<string name="app_name">Winlator NativeLike Performance</string>' in strings,
     "FileProvider authority": 'android:authorities="com.winlator.nativelikeperformance.FileProvider"' in manifest,
+    "FileProvider Java call": '"com.winlator.nativelikeperformance.FileProvider"' in read(JAVA / "core/FileUtils.java"),
     "default Box64 profile": 'public static final String DEFAULT = NATIVELIKE;' in preset_file,
     "NativeLike profile is selectable": 'Box64Preset.NATIVELIKE, context.getString(R.string.nativelike_balanced)' in manager_file,
 }
