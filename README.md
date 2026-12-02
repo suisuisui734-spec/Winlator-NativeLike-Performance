@@ -31,6 +31,14 @@ The stock **Stability**, **Conservative**, **Intermediate**, and **Performance**
 
 This is a configuration profile, not a measured FPS claim. Performance improvements must be verified on-device with the same game scene, resolution, graphics driver, Wine runtime and DX wrapper. Record average FPS, 1% lows or frame-time consistency, temperature and throttling. Do not compare different settings across different scenes and call the result an optimization.
 
+## Adaptive NativeLike execution
+
+The launcher enables Box64 DynaCache with a 512 MiB limit and assigns a separate cache directory for each container, Box64 version, and Wine runtime identity. This prevents cache files from being mixed when the same container changes runtime or when different containers use different runtime stacks. Cache paths are derived from the active container directory, not a shared application-wide cache. The goal is to reduce repeat-launch translation work; first launch still builds cache data and no FPS gain is claimed without device measurements. CI tests verify namespace separation and path-traversal resistance.
+
+For containers using the NativeLike profile, the launcher passes the selected executable path into a conservative engine detector. If the executable directory contains Unity markers (UnityPlayer.dll, GameAssembly.dll, or MonoBleedingEdge), Box64 uses BOX64_DYNAREC_BIGBLOCK=0, a mode Box64 documents as suitable for high-thread-count/JIT workloads such as Unity. Unknown games retain the NativeLike Balanced value. The detector does not change CALL/RET, memory-model, or floating-point flags, and explicit container environment variables take precedence.
+
+This is an engine-aware policy, not an automatic FPS benchmark. It is designed to avoid applying the most aggressive generic setting to Unity/JIT titles. Validate it with repeatable per-game frame-time tests before treating it as a performance win.
+
 ## Multi-runtime Wine
 
 The existing official-source integration is retained:
@@ -43,6 +51,14 @@ The existing official-source integration is retained:
 - Existing containers are not silently switched to another Wine build.
 
 The online catalogue is community-maintained, not an official Wine, Valve or Winlator service. A package must match this app's RootFS, ABI, archive layout and launch expectations. An arbitrary archive or ARM64EC-only payload is not assumed compatible.
+
+## Bionic and FEXCore port status
+
+The separate port work is tracked in [docs/BIONIC_FEXCORE_OFFICIAL_PORT.md](docs/BIONIC_FEXCORE_OFFICIAL_PORT.md) and [porting/bionic-fexcore-status.json](porting/bionic-fexcore-status.json).
+
+This branch keeps the official Winlator source and audits the integration points before enabling a second filesystem or ARM64EC launcher. **Bionic ImageFS, ARM64EC Wine, FEXCore/WoWBox64 lifecycle, direct ARM64EC launch and device validation are not implemented yet.** The old CMod Bionic ImageFS payload location has not been verified as a current, integrity-checkable source. Do not interpret the existence of the reference-only CMod implementation as support in this APK.
+
+CI runs `scripts/validate-bionic-port-readiness.py` to ensure that the official source pin remains intact and to report unfinished port gates.
 
 ## Explicit platform limits
 

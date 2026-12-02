@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "purpose": "Evidence ledger for candidate Bionic ImageFS sources. This file does not authorize bundling or installation.",
+  "production_approved": false,
+  "required_before_approval": [
+    "Independently maintained source repository and immutable source revision",
+    "Standalone payload rather than extraction from an APK",
+    "Published checksum tied to the exact release asset",
+    "Manifest describing architecture, libc/runtime family, directory layout and required files",
+    "License and redistribution provenance",
+    "Successful install, rollback and container-creation tests on Android"
+  ],
+  "investigation_leads": [
+    {
+      "name": "imagefs.txz from FrontMage/winlator-llm debug APK",
+      "asset": "imagefs.txz",
+      "reported_size_bytes": 183231056,
+      "reported_sha256": "f96d362b7e148e86ab0d2c290978bf39b38e5c7ffc8ae4adf1d2a65c62bbb780",
+      "evidence_url": "https://sourceforge.net/projects/wehavephones/files/assets-v1/",
+      "reported_origin": "FrontMage/winlator-llm release llm-apk-20260216-144633, assets/imagefs.txz",
+      "status": "investigation_only_not_approved",
+      "reason": "The payload is reported as extracted from a third-party debug APK, not published as an independently maintained standalone ImageFS release with its own complete manifest, reproducible provenance and clearly bounded redistribution terms. The reported checksum is a lead for future byte-for-byte verification, not an approval."
+    },
+    {
+      "name": "Other-backup/winlator-imagefs-v2 release assets",
+      "evidence_url": "https://github.com/Other-backup/winlator-imagefs-v2/releases",
+      "status": "investigation_only_not_approved",
+      "reason": "A release listing exposes split filesystem and runtime assets, but the repository source manifest, exact ImageFS composition, licensing and immutable provenance have not been independently audited in this integration. Do not bundle based only on the release listing."
+    }
+  ],
+  "decision": "Keep Official RootFS as the only enabled backend. Do not download, extract, bundle, or expose either investigation lead as a production Bionic ImageFS until every approval requirement is met."
+}

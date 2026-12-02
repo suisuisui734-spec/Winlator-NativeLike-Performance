@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "purpose": "Candidate component inventory for the Official-source Bionic/ARM64EC port. The pinned FEXCore and WoWBox64 WCP archives passed CI integrity and archive-structure validation; they remain unintegrated, not installed, and not selectable by the current APK.",
+  "source_base": "Official Winlator only; third-party WCP repositories are component artifact sources, not application source bases.",
+  "components": [
+    {
+      "type": "FEXCore",
+      "name": "FEXCore-2611.1-PPA.wcp",
+      "repository": "https://github.com/The412Banner/Nightlies",
+      "release_tag": "FEXCore-2611.1",
+      "published_at": "2026-11-11T19:43:00Z",
+      "download_url": "https://github.com/The412Banner/Nightlies/releases/download/FEXCore-2611.1/FEXCore-2611.1-PPA.wcp",
+      "size_bytes": 1732278,
+      "sha256": "86cdea29156f2bdcf54bc2b2557c5b7687314c84bc2910224a6df65b469bafbb",
+      "status": "archive_sha256_and_structure_verified_device_abi_untested_not_integrated",
+      "notes": "Stable 2611.1 FEX-team PPA DLL build repackaged unchanged; plain non-unix variant selected until Wine/Proton runtime proves unixlib loader support."
+    },
+    {
+      "type": "WOWBox64",
+      "name": "WOWBox64-0.4.5-75df2bebe.wcp",
+      "repository": "https://github.com/The412Banner/Nightlies",
+      "release_tag": "nightly-20261201-081746",
+      "published_at": "2026-12-01T08:18:05Z",
+      "download_url": "https://github.com/The412Banner/Nightlies/releases/download/nightly-20261201-081746/WOWBox64-0.4.5-75df2bebe.wcp",
+      "size_bytes": 904880,
+      "sha256": "b4db2489a647cadaea59e24af622c098dc4987bc97d0141f4a982fd576e1f493",
+      "status": "archive_sha256_and_structure_verified_device_abi_untested_not_integrated",
+      "notes": "Candidate only; its integration and compatibility with the chosen Wine ARM64EC build are not established."
+    }
+  ],
+  "filesystem_payload": {
+    "required": true,
+    "status": "blocked_no_trusted_standalone_bionic_imagefs_payload_verified",
+    "excluded_candidates": [
+      {
+        "source": "Waim908/rootfs-winlator",
+        "reason": "The available build/release material identifies a glibc rootfs, not the Bionic ImageFS required for ARM64EC Wine."
+      },
+      {
+        "source": "Winlator Mali Bionic APK releases",
+        "reason": "Only branded APK assets were verified in release metadata; no standalone ImageFS artifact and provenance were verified. Do not use this fork as the app base or silently extract an unverified runtime from its APK."
+      },
+      {
+        "source": "old winlator3/winlator-extra GitLab imagefs.txz split endpoint",
+        "reason": "Historical URL from archived CMod build script; current availability and checksum provenance not verified."
+      },
+      {
+        "source": "FrontMage/winlator-llm APK asset documented by ashmerra/wehavephones",
+        "reason": "A size and SHA-256 are documented for imagefs.txz extracted from a third-party APK, but it is not published as an independently maintained standalone release with complete package provenance and an independently auditable source manifest. Treat it as an investigation lead, not an approved production payload."
+      }
+    ]
+  },
+  "integration_gate": "Do not expose these packages in the app until the Bionic ImageFS backend exists, WCP archives are inspected, profile schemas are adapted to Official's component manager, runtime ownership is per-container, and ARM64EC launcher tests pass.",
+  "component_validation": "CI downloads pinned candidate WCPs, verifies SHA-256 and inspects tar.zst members/profile.json without installing or exposing them in the APK."
+}
