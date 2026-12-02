@@ -15,6 +15,7 @@ def read(path: Path) -> str:
 gradle = read(ROOT / "app/build.gradle")
 manifest = read(BASE / "AndroidManifest.xml")
 strings = read(BASE / "res/values/strings.xml")
+arrays = read(BASE / "res/values/arrays.xml")
 contents_fragment = read(JAVA / "ContentsFragment.java")
 downloader = read(JAVA / "contents/ProtonArm64EcDownloader.java")
 contents_manager = read(JAVA / "contents/ContentsManager.java")
@@ -31,7 +32,12 @@ checks = {
     "Bionic CMod application package is project-owned": 'applicationId "com.winlator.nativelikeperformance"' in gradle,
     "launcher uses the project-owned app label": 'android:label="@string/app_name"' in manifest and '<string name="app_name">Winlator NativeLike Performance</string>' in strings,
     "Mali package branding is absent": "com.winlator.mali" not in gradle and "Winlator Mali" not in strings,
-    "legacy bundled Proton 9 build task is removed": "downloadProton" not in gradle and "proton-9.0-arm64ec" not in gradle,
+    "legacy bundled Proton 9 build task and stale selector are removed": "downloadProton" not in gradle and "proton-9.0-arm64ec" not in gradle and "proton-9.0-arm64ec" not in arrays,
+    "default content catalog points to a maintained Winlator-CMOD feed": "StevenMXZ/Winlator-Contents/main/contents.json" in read(JAVA / "contents/ContentsManager.java"),
+    "content catalog validates remote records and retries the default feed": "hasUsableCatalog(String json)" in contents_fragment and "Downloader.downloadString(ContentsManager.REMOTE_PROFILES)" in contents_fragment,
+    "runtime selector includes installed Wine/Proton profiles only": "isWineProfileInstalled(profile)" in container_detail and "profile.remoteUrl != null" in contents_manager,
+    "installed runtime requires binary, library, and prefix pack": "binDir.isDirectory()" in contents_manager and "libDir.isDirectory()" in contents_manager and "prefixPack.isFile()" in contents_manager,
+    "container creation checks selected runtime prefix before starting": "selectedWineInfo.path" in container_detail and "install_wine_runtime_first" in strings,
     "Bionic ImageFs implementation is present": "class ImageFs" in image_fs and "class ImageFsInstaller" in image_installer,
     "online manager requests the latest GameNative Proton Wine release": "GameNative/proton-wine/releases/latest" in downloader,
     "online manager selects only Winlator CMOD ARM64EC WCP.XZ": 'name.startsWith("proton-wine-")' in downloader and 'name.endsWith("-arm64ec.wcp.xz")' in downloader,
