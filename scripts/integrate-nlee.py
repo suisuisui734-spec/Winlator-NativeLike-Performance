@@ -52,7 +52,7 @@ launcher_text = launcher.read_text(encoding="utf-8")
 imports = [
     ("import com.winlator.box64.Box64PresetManager;\n", "import com.winlator.box64.Box64Utils;\n"),
     ("import com.winlator.core.ProcessHelper;\n", "import com.winlator.nlee.NleeNativeBridge;\n"),
-    ("import java.util.List;\n", "import java.util.List;\nimport java.util.Map;\n"),
+    ("import java.util.List;\n", "import java.util.Map;\n"),
 ]
 for anchor, addition in imports:
     if addition.strip() not in launcher_text:
