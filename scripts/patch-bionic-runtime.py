@@ -62,6 +62,33 @@ else:
         value = value.replace(marker, marker + "\npreBuild.dependsOn(downloadImageFS)", 1)
 write(gradle, value)
 
+# Use a maintained Winlator-CMOD content catalog. A saved custom URL is preserved;
+# ContentsFragment falls back to this catalog when the saved URL is unavailable.
+contentsManager = JAVA / "contents/ContentsManager.java"
+value = read(contentsManager)
+old_catalog = "https://gitlab.com/winlator3/winlator-extra/-/raw/main/contents.json"
+new_catalog = "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json"
+if old_catalog in value:
+    value = value.replace(old_catalog, new_catalog, 1)
+elif new_catalog not in value:
+    raise SystemExit("ERROR ContentsManager: expected default content catalog URL not found")
+write(contentsManager, value)
+
+# Proton 9 was removed from the APK payload; do not leave stale built-in
+# runtime choices that point to files which are no longer shipped.
+arrays = RES / "values/arrays.xml"
+value = read(arrays)
+old_wine_entries = '''<string-array name="wine_entries">
+        <item>proton-9.0-x86_64</item>
+        <item>proton-9.0-arm64ec</item>
+    </string-array>'''
+new_wine_entries = '<string-array name="wine_entries"></string-array>'
+if old_wine_entries in value:
+    value = value.replace(old_wine_entries, new_wine_entries, 1)
+elif 'name="wine_entries"' not in value or "proton-9.0-arm64ec" in value:
+    raise SystemExit("ERROR arrays.xml: stale bundled Proton 9 selector could not be removed")
+write(arrays, value)
+
 manifest = ROOT / "app/src/main/AndroidManifest.xml"
 replace_once(
     manifest,
@@ -322,6 +349,74 @@ if "deleteDownloadedRuntimeArchive" not in value:
     value = value.replace(close, helper + close, 1)
 write(contentsFragment, value)
 
+# Retry a maintained catalog when the saved/default catalog is unreachable or invalid.
+value = read(contentsFragment)
+old_on_resume = '''    @Override
+    public void onResume() {
+        super.onResume();
+
+
+        new Thread(() -> {
+            String contentsURL = sp.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES);
+            String json = Downloader.downloadString(contentsURL);
+            if (json == null)
+                return;
+            getActivity().runOnUiThread(() -> {
+                manager.setRemoteProfiles(json);
+                loadContentList();
+            });
+        }).start();
+    }'''
+new_on_resume = '''    @Override
+    public void onResume() {
+        super.onResume();
+
+        new Thread(() -> {
+            String contentsURL = sp.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES);
+            String json = Downloader.downloadString(contentsURL);
+            if (!hasUsableCatalog(json) && !ContentsManager.REMOTE_PROFILES.equals(contentsURL))
+                json = Downloader.downloadString(ContentsManager.REMOTE_PROFILES);
+            if (!hasUsableCatalog(json)) return;
+
+            final String catalogJson = json;
+            Activity activity = getActivity();
+            if (activity == null) return;
+            activity.runOnUiThread(() -> {
+                if (!isAdded() || manager == null || recyclerView == null) return;
+                manager.setRemoteProfiles(catalogJson);
+                loadContentList();
+            });
+        }, "contents-catalog-loader").start();
+    }
+
+    private boolean hasUsableCatalog(String json) {
+        if (json == null || json.isEmpty()) return false;
+        try {
+            org.json.JSONArray entries = new org.json.JSONArray(json);
+            for (int i = 0; i < entries.length(); i++) {
+                org.json.JSONObject entry = entries.optJSONObject(i);
+                if (entry == null) continue;
+                if (ContentProfile.ContentType.getTypeByName(entry.optString("type")) == null) continue;
+                String name = entry.optString("verName", "");
+                String url = entry.optString("remoteUrl", "");
+                String code = entry.optString("verCode", "");
+                if (name.isEmpty() || !url.startsWith("https://")) continue;
+                try {
+                    Integer.parseInt(code);
+                    return true;
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        } catch (org.json.JSONException ignored) {
+        }
+        return false;
+    }'''
+if old_on_resume in value:
+    value = value.replace(old_on_resume, new_on_resume, 1)
+elif new_on_resume not in value:
+    raise SystemExit("ERROR ContentsFragment: remote catalog loader anchor missing")
+write(contentsFragment, value)
+
 # Do not signal success when promotion of the validated runtime package failed.
 contentsManager = JAVA / "contents/ContentsManager.java"
 value = read(contentsManager)
@@ -340,6 +435,30 @@ if old_rename in value:
     value = value.replace(old_rename, new_rename, 1)
 elif new_rename not in value:
     raise SystemExit("ERROR ContentsManager: install promotion anchor missing")
+# Runtime selectors must contain installed Wine/Proton profiles only. Remote catalogue
+# entries are downloadable choices, not valid container runtimes until installed.
+value = read(contentsManager)
+profile_anchor = "    public ContentProfile getProfileByEntryName(String entryName) {"
+profile_method = '''    public boolean isWineProfileInstalled(ContentProfile profile) {
+        if (profile == null || profile.remoteUrl != null) return false;
+        if (profile.type != ContentProfile.ContentType.CONTENT_TYPE_WINE &&
+                profile.type != ContentProfile.ContentType.CONTENT_TYPE_PROTON) return false;
+        if (profile.wineBinPath == null || profile.wineLibPath == null || profile.winePrefixPack == null)
+            return false;
+
+        File installDir = getInstallDir(context, profile);
+        File binDir = new File(installDir, profile.wineBinPath);
+        File libDir = new File(installDir, profile.wineLibPath);
+        File prefixPack = new File(installDir, profile.winePrefixPack);
+        return installDir.isDirectory() && binDir.isDirectory() &&
+                libDir.isDirectory() && prefixPack.isFile();
+    }
+
+'''
+if "public boolean isWineProfileInstalled(ContentProfile profile)" not in value:
+    if profile_anchor not in value:
+        raise SystemExit("ERROR ContentsManager: profile lookup anchor missing")
+    value = value.replace(profile_anchor, profile_method + profile_anchor, 1)
 write(contentsManager, value)
 
 # Keep the container editor open and surface a useful error when runtime/prefix
@@ -365,9 +484,49 @@ if old_callback in value:
     value = value.replace(old_callback, new_callback, 1)
 elif new_callback not in value:
     raise SystemExit("ERROR ContainerDetailFragment: create callback anchor missing")
+# Do not offer remote-only or incomplete runtimes in the container Wine selector.
+old_runtime_loops = re.compile(
+    r'''        for \(ContentProfile profile : contentsManager\.getProfiles\(ContentProfile\.ContentType\.CONTENT_TYPE_WINE\)\)\s*wineVersions\.add\(ContentsManager\.getEntryName\(profile\)\);\s*for \(ContentProfile profile : contentsManager\.getProfiles\(ContentProfile\.ContentType\.CONTENT_TYPE_PROTON\)\)\s*wineVersions\.add\(ContentsManager\.getEntryName\(profile\)\);'''
+)
+new_runtime_loops = '''        for (ContentProfile profile : contentsManager.getProfiles(ContentProfile.ContentType.CONTENT_TYPE_WINE)) {
+            if (contentsManager.isWineProfileInstalled(profile))
+                wineVersions.add(ContentsManager.getEntryName(profile));
+        }
+        for (ContentProfile profile : contentsManager.getProfiles(ContentProfile.ContentType.CONTENT_TYPE_PROTON)) {
+            if (contentsManager.isWineProfileInstalled(profile))
+                wineVersions.add(ContentsManager.getEntryName(profile));
+        }'''
+if "contentsManager.isWineProfileInstalled(profile)" not in value:
+    value, substitutions = old_runtime_loops.subn(new_runtime_loops, value, count=1)
+    if substitutions != 1:
+        raise SystemExit("ERROR ContainerDetailFragment: Wine/Proton selector loop anchor missing")
+
+# Validate the selected runtime and its prefix pack before creating a container.
+old_selected_runtime = '                    data.put("wineVersion", sWineVersion.getSelectedItem().toString());'
+new_selected_runtime = '''                    if (sWineVersion.getSelectedItem() == null) {
+                        ContentDialog.alert(context, R.string.install_wine_runtime_first, null);
+                        return;
+                    }
+                    String selectedWineVersion = sWineVersion.getSelectedItem().toString();
+                    WineInfo selectedWineInfo = WineInfo.fromIdentifier(context, contentsManager, selectedWineVersion);
+                    if (selectedWineInfo.path == null ||
+                            !new File(selectedWineInfo.path, "prefixPack.txz").isFile()) {
+                        ContentDialog.alert(context, R.string.install_wine_runtime_first, null);
+                        return;
+                    }
+                    data.put("wineVersion", selectedWineVersion);'''
+if old_selected_runtime in value:
+    value = value.replace(old_selected_runtime, new_selected_runtime, 1)
+elif new_selected_runtime not in value:
+    raise SystemExit("ERROR ContainerDetailFragment: runtime selection guard anchor missing")
 write(detail, value)
 strings = RES / "values/strings.xml"
 value = read(strings)
+if 'name="install_wine_runtime_first"' not in value:
+    label = '<string name="downloading_latest_proton_arm64ec">Downloading latest Proton ARM64EC…</string>'
+    if label not in value:
+        raise SystemExit("ERROR strings: download label anchor missing")
+    value = value.replace(label, label + chr(10) + '<string name="install_wine_runtime_first">Install a Wine/Proton runtime from Contents before creating a container.</string>', 1)
 if 'name="unable_to_create_container"' not in value:
     label = '<string name="downloading_latest_proton_arm64ec">Downloading latest Proton ARM64EC…</string>'
     if label not in value:
