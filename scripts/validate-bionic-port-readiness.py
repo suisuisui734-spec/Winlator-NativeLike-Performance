@@ -30,6 +30,7 @@ def read(path: Path) -> str:
 
 
 status = json.loads(read(STATUS))
+candidate_inventory = json.loads(read(ROOT / "porting/component-candidates.json"))
 gitmodules = read(ROOT / ".gitmodules")
 prepare = read(ROOT / "scripts/prepare-upstream.sh")
 
@@ -85,4 +86,21 @@ print("PASS: no incomplete ARM64EC/FEXCore launcher code is being mistaken for s
 print("Bionic/FEXCore port status:")
 for item in unfinished:
     print(f"  BLOCKED / {item}: {status['port_status'][item]}")
+for candidate in candidate_inventory.get("components", []):
+    if candidate.get("type") not in ("FEXCore", "WOWBox64"):
+        fail("candidate inventory contains an unsupported emulator component")
+    if not candidate.get("download_url", "").startswith("https://github.com/"):
+        fail("candidate package URL is not a GitHub HTTPS release URL")
+    if not re.fullmatch(r"[0-9a-f]{64}", candidate.get("sha256", "")):
+        fail("candidate package is missing a 64-character SHA-256 digest")
+    if int(candidate.get("size_bytes", 0)) <= 0:
+        fail("candidate package size must be positive")
+    if candidate.get("status") != "metadata_verified_archive_not_downloaded_or_inspected_abi_not_tested":
+        fail("candidate status must not imply archive or device verification")
+
+if candidate_inventory.get("filesystem_payload", {}).get("status") != "blocked_no_trusted_standalone_bionic_imagefs_payload_verified":
+    fail("Bionic filesystem payload blocker must remain explicit")
+
 print(f"Readiness audit completed; {len(unfinished)} port gates remain open.")
+print(f"PASS: {len(candidate_inventory.get('components', []))} FEXCore/WOWBox64 candidates have release metadata and SHA-256 records.")
+print("BLOCKED: no trusted standalone Bionic ImageFS payload has been verified.")
