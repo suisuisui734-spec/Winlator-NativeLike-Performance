@@ -247,7 +247,7 @@ if "ProtonArm64EcDownloader" not in value:
         raise SystemExit("ERROR ContentsFragment: Downloader import anchor missing")
     value = value.replace(anchor, anchor + "\nimport com.winlator.cmod.contents.ProtonArm64EcDownloader;", 1)
 anchor = '''        recyclerView = layout.findViewById(R.id.RecyclerView);'''
-insert = '''        View btLatestProton = layout.findViewById(R.id.BTLatestProtonARM64EC);
+insert = '''        android.widget.Button btLatestProton = layout.findViewById(R.id.BTLatestProtonARM64EC);
         btLatestProton.setOnClickListener(v -> {
             btLatestProton.setEnabled(false);
             btLatestProton.setAlpha(0.65f);
