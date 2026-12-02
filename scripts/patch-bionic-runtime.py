@@ -461,6 +461,32 @@ if "public boolean isWineProfileInstalled(ContentProfile profile)" not in value:
     value = value.replace(profile_anchor, profile_method + profile_anchor, 1)
 write(contentsManager, value)
 
+# Resolve ARM64EC profile architecture from installed metadata. Current profile
+# names may contain prefixes such as Proton- or GE-Proton-, which the older
+# combined identifier regex does not parse and may incorrectly fall back to Wine 9.
+wineInfo = JAVA / "core/WineInfo.java"
+value = read(wineInfo)
+wine_profile_anchor = "        ContentProfile wineProfile = contentsManager.getProfileByEntryName(identifier);"
+wine_profile_logic = """
+
+        if (wineProfile != null && (wineProfile.type == ContentProfile.ContentType.CONTENT_TYPE_WINE || wineProfile.type == ContentProfile.ContentType.CONTENT_TYPE_PROTON)) {
+            String profileName = wineProfile.verName.toLowerCase(java.util.Locale.ROOT);
+            String runtimeArch = profileName.contains("arm64ec") ? "arm64ec" :
+                    (profileName.contains("x86_64") || profileName.contains("x86-64")) ? "x86_64" :
+                    profileName.contains("x86") ? "x86" : null;
+            if (runtimeArch != null) {
+                String runtimeType = wineProfile.type == ContentProfile.ContentType.CONTENT_TYPE_PROTON ? "proton" : "wine";
+                String runtimePath = contentsManager.getInstallDir(context, wineProfile).getAbsolutePath();
+                return new WineInfo(runtimeType, wineProfile.verName, runtimeArch, runtimePath);
+            }
+        }
+"""
+if "String profileName = wineProfile.verName.toLowerCase(java.util.Locale.ROOT);" not in value:
+    if wine_profile_anchor not in value:
+        raise SystemExit("ERROR WineInfo: installed profile lookup anchor missing")
+    value = value.replace(wine_profile_anchor, wine_profile_anchor + wine_profile_logic, 1)
+write(wineInfo, value)
+
 # Keep the container editor open and surface a useful error when runtime/prefix
 # extraction fails; the original code silently navigated away on a null result.
 detail = JAVA / "ContainerDetailFragment.java"
