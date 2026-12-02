@@ -8,6 +8,7 @@ EXPECTED_UPSTREAM_COMMIT="30aafbdb9eea47b92669201621e03cd2cf04540d"
 EXPECTED_APP_COMMIT="a030f552f452158a2db64fdb32b490fa19c0b48d"
 PATCH_FILE="$ROOT_DIR/patches/0001-box64-balanced-default.patch"
 WINE11_INTEGRATION="$ROOT_DIR/scripts/integrate-bundled-wine11.py"
+NLEE_INTEGRATION="$ROOT_DIR/scripts/integrate-nlee.py"
 
 fail() {
   echo "ERROR: $*" >&2
@@ -34,6 +35,7 @@ else
 fi
 
 python3 "$WINE11_INTEGRATION"
+python3 "$NLEE_INTEGRATION"
 
 # The Wine runtime is already Zstandard-compressed. Prevent AGP from trying
 # to recompress the large .tzst asset into the APK (which previously exhausted
@@ -68,5 +70,10 @@ grep -q 'BundledWineRuntimeInstaller.installIfAvailable(activity);' \
   || fail "bundled Wine 11 startup integration verification failed"
 [ -f "$APP_DIR/app/src/main/java/com/winlator/core/BundledWineRuntimeInstaller.java" ] \
   || fail "bundled Wine 11 installer source was not copied into app module"
+[ -f "$APP_DIR/app/src/main/java/com/winlator/nlee/NleeNativeBridge.java" ] \
+  || fail "NLEE Java bridge was not copied into app module"
+grep -q 'applyNleeBox64Profile(envVars);' \
+  "$APP_DIR/app/src/main/java/com/winlator/xenvironment/components/GuestProgramLauncherComponent.java" \
+  || fail "NLEE Box64 launch integration was not applied"
 
-echo "Prepared pinned upstream Winlator source successfully."
+echo "Prepared pinned upstream Winlator source with Wine 11 and NLEE integrations."

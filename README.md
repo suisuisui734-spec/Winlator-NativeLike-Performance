@@ -28,6 +28,9 @@ The Wine host binary is therefore not an ARM64/Bionic Android executable. Buildi
 
 - The official Winlator repository and its nested app/graphics submodules are pinned in upstream/winlator.
 - A project patch changes the default Box64 preset for new containers from PERFORMANCE to INTERMEDIATE; saved presets on existing containers are retained.
+- NLEE is integrated into the existing GuestProgramLauncherComponent launch path. It validates the exact Box64 0.4.4 runtime, maps the built-in Conservative/Intermediate/Performance presets to allowlisted DynaRec variables, and merges them before the existing ProcessHelper.exec() call.
+- NLEE safely bypasses Stability and Custom presets; unknown Box64 versions or an unavailable JNI library preserve the upstream environment. User/container environment overrides are merged afterward and retain precedence.
+- The NLEE native bridge is built as libnlee_jni.so by the app's existing Android CMake/Gradle build for arm64-v8a; it does not create a second launcher or replace Box64/Wine.
 - Compatibility, Balanced, and Performance profile examples use upstream Box64 preset identifiers.
 - The bundled Wine installer is integrated into the pinned app source by scripts/integrate-bundled-wine11.py.
 - The installer verifies archive SHA-256 and ABI metadata, detects the exact Wine version using upstream WineInstaller, then starts the existing XServerDisplayActivity prefix-generation flow.
@@ -43,6 +46,7 @@ The source-side build pipeline is in place, but its Wine build workflow has not 
 - The pinned upstream app baseline still contains Wine 10.10 as its main Wine.
 - The tracked runtime manifest remains payload-not-included; no fake checksum or placeholder binary is shipped.
 - The ordinary .github/workflows/android-debug.yml workflow is a source-only build and does not bundle Wine 11.
+- NLEE policy integration is source-wired but still requires the Android APK workflow to compile the combined app and on-device validation to confirm library loading and fallback behavior.
 - Run .github/workflows/wine11-runtime.yml from the GitHub Actions tab using Run workflow to build the runtime and the APK that embeds it. Download the wine11-runtime-11.0-box64 and winlator-nativelike-wine11-debug artifacts from that run.
 - A successful CI build proves that the artifacts compile and pass automated checks. It does not prove runtime startup, prefix generation, game compatibility, or stable performance on the Infinix Hot 50 4G.
 - No physical-device test has been performed yet.
@@ -56,6 +60,7 @@ Do not remove the upstream Wine/rootfs fallback until runtime startup, prefix ge
 - config/ — example runtime manifests.
 - profiles/ — compatibility, balanced, and performance profiles.
 - runtime-bundle/ — runtime manifest and installer source.
+- nlee-integration/ — NLEE native policy engine and JNI/Java bridge copied into the app during preparation.
 - scripts/ — build, archive validation, and upstream integration scripts.
 - docs/ — audit, build architecture, and implementation status.
 
@@ -73,7 +78,7 @@ bash scripts/prepare-upstream.sh
 
 The reproducible Wine 11 build is configured in .github/workflows/wine11-runtime.yml. It is a separate, manually dispatched workflow because compiling Wine and embedding its archive increases build time and APK size. The workflow pins source, enables x86_64 and i386 Windows targets, excludes ARM64EC, records a computed SHA-256, builds the Android APK, and uploads both the runtime and APK as artifacts.
 
-See docs/WINE11-RUNTIME-BUILD.md for the full build and validation flow.
+See docs/WINE11-RUNTIME-BUILD.md for the full build and validation flow. See docs/NLEE-INTEGRATION.md for the NLEE launch integration and safety fallback behavior.
 
 ## Upstream and licensing
 
