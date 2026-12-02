@@ -251,6 +251,7 @@ insert = '''        View btLatestProton = layout.findViewById(R.id.BTLatestProto
         btLatestProton.setOnClickListener(v -> {
             btLatestProton.setEnabled(false);
             btLatestProton.setAlpha(0.65f);
+            btLatestProton.setText(R.string.downloading_latest_proton_arm64ec);
             ProtonArm64EcDownloader.downloadLatestArm64Ec(requireContext(), new ProtonArm64EcDownloader.Callback() {
                 @Override
                 public void onDownloaded(File archive, String releaseTag) {
@@ -260,6 +261,7 @@ insert = '''        View btLatestProton = layout.findViewById(R.id.BTLatestProto
                     }
                     btLatestProton.setEnabled(true);
                     btLatestProton.setAlpha(1.0f);
+                    btLatestProton.setText(R.string.download_latest_proton_arm64ec);
                     Intent importIntent = new Intent();
                     importIntent.setData(Uri.fromFile(archive));
                     onActivityResult(MainActivity.OPEN_FILE_REQUEST_CODE, Activity.RESULT_OK, importIntent);
@@ -271,6 +273,7 @@ insert = '''        View btLatestProton = layout.findViewById(R.id.BTLatestProto
                     if (!isAdded()) return;
                     btLatestProton.setEnabled(true);
                     btLatestProton.setAlpha(1.0f);
+                    btLatestProton.setText(R.string.download_latest_proton_arm64ec);
                     android.widget.Toast.makeText(requireContext(),
                             "Proton ARM64EC download failed: " + message,
                             android.widget.Toast.LENGTH_LONG).show();
@@ -318,6 +321,39 @@ if "deleteDownloadedRuntimeArchive" not in value:
         raise SystemExit("ERROR ContentsFragment: loadContentList anchor missing")
     value = value.replace(close, helper + close, 1)
 write(contentsFragment, value)
+
+// Keep the container editor open and surface a useful error when runtime/prefix
+// extraction fails; the original code silently navigated away on a null result.
+detail = JAVA / "ContainerDetailFragment.java"
+value = read(detail)
+old_callback = """                        if (container != null) {
+                            this.container = container;
+                            saveWineRegistryKeys(view);
+                        }
+                        preloaderDialog.close();
+                        getActivity().onBackPressed();"""
+new_callback = """                        if (container == null) {
+                            preloaderDialog.close();
+                            ContentDialog.alert(context, R.string.unable_to_create_container, null);
+                            return;
+                        }
+                        this.container = container;
+                        saveWineRegistryKeys(view);
+                        preloaderDialog.close();
+                        getActivity().onBackPressed();"""
+if old_callback in value:
+    value = value.replace(old_callback, new_callback, 1)
+elif new_callback not in value:
+    raise SystemExit("ERROR ContainerDetailFragment: create callback anchor missing")
+write(detail, value)
+strings = RES / "values/strings.xml"
+value = read(strings)
+if 'name="unable_to_create_container"' not in value:
+    label = '<string name="downloading_latest_proton_arm64ec">Downloading latest Proton ARM64EC…</string>'
+    if label not in value:
+        raise SystemExit("ERROR strings: download label anchor missing")
+    value = value.replace(label, label + '\n    <string name="unable_to_create_container">Unable to create container. Check that the selected Wine/Proton runtime and its prefix pack are installed correctly, then try again.</string>', 1)
+write(strings, value)
 
 # Refresh the persistent container directory after returning to the tab.
 containersFragment = JAVA / "ContainersFragment.java"
