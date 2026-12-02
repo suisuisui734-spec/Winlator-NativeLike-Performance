@@ -44,6 +44,14 @@ The existing official-source integration is retained:
 
 The online catalogue is community-maintained, not an official Wine, Valve or Winlator service. A package must match this app's RootFS, ABI, archive layout and launch expectations. An arbitrary archive or ARM64EC-only payload is not assumed compatible.
 
+## Bionic and FEXCore port status
+
+The separate port work is tracked in [docs/BIONIC_FEXCORE_OFFICIAL_PORT.md](docs/BIONIC_FEXCORE_OFFICIAL_PORT.md) and [porting/bionic-fexcore-status.json](porting/bionic-fexcore-status.json).
+
+This branch keeps the official Winlator source and audits the integration points before enabling a second filesystem or ARM64EC launcher. **Bionic ImageFS, ARM64EC Wine, FEXCore/WoWBox64 lifecycle, direct ARM64EC launch and device validation are not implemented yet.** The old CMod Bionic ImageFS payload location has not been verified as a current, integrity-checkable source. Do not interpret the existence of the reference-only CMod implementation as support in this APK.
+
+CI runs `scripts/validate-bionic-port-readiness.py` to ensure that the official source pin remains intact and to report unfinished port gates.
+
 ## Explicit platform limits
 
 This branch deliberately returns to official Winlator source and does **not** claim to be a Bionic or ARM64EC port.
