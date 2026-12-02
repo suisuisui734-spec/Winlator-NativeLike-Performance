@@ -65,5 +65,7 @@ grep -q "applicationId 'com.winlator.nativelikeperformance'" "$APP_DIR/app/build
   || fail "NativeLike application ID was not integrated"
 grep -q '<string name="app_name">Winlator NativeLike Performance</string>' "$APP_DIR/app/src/main/res/values/strings.xml" \
   || fail "NativeLike launcher label was not integrated"
+grep -q 'com.winlator.nativelikeperformance.FileProvider' "$APP_DIR/app/src/main/java/com/winlator/core/FileUtils.java" \
+  || fail "NativeLike FileProvider Java authority was not integrated"
 echo "Prepared pinned official Winlator with NativeLike identity, Box64 tuning and optional multi-runtime Wine management."
 echo "Stock Stability, Intermediate and Performance presets remain selectable."
