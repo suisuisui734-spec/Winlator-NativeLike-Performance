@@ -94,6 +94,12 @@ launcher_file = JAVA / "xenvironment/components/GuestProgramLauncherComponent.ja
 value = read(launcher_file)
 value = replace_once(
     value,
+    "import com.winlator.box64.Box64PresetManager;",
+    "import com.winlator.box64.Box64PresetManager;\\nimport com.winlator.box64.GameRuntimeProfileDetector;",
+    "adaptive detector import",
+)
+value = replace_once(
+    value,
     '''    private String box64Preset = Box64Preset.CONSERVATIVE;
     private Callback<Integer> terminationCallback;''',
     '''    private String box64Preset = Box64Preset.CONSERVATIVE;
