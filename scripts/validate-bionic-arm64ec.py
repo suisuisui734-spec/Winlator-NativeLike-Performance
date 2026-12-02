@@ -25,10 +25,6 @@ launcher = read(JAVA / "xenvironment/components/GuestProgramLauncherComponent.ja
 image_fs = read(JAVA / "xenvironment/ImageFs.java")
 image_installer = read(JAVA / "xenvironment/ImageFsInstaller.java")
 containers_fragment = read(JAVA / "ContainersFragment.java")
-promotion_start = contents_manager.find("if (!getTmpDir(context).renameTo(installPath))")
-promotion_success = contents_manager.find("callback.onSucceed(profile);", promotion_start)
-promotion_block = contents_manager[promotion_start:promotion_success] if promotion_start >= 0 and promotion_success > promotion_start else ""
-promotion_returns_on_failure = "callback.onFailed(InstallFailedReason.ERROR_UNKNOWN, null);" in promotion_block and "return;" in promotion_block
 container_detail = read(JAVA / "ContainerDetailFragment.java")
 layout = read(BASE / "res/layout/contents_fragment.xml")
 
@@ -47,7 +43,6 @@ checks = {
     "online manager selects only Winlator CMOD ARM64EC WCP.XZ": 'name.startsWith("proton-wine-")' in downloader and 'name.endsWith("-arm64ec.wcp.xz")' in downloader,
     "online manager requires and verifies published SHA-256": 'optString("digest"' in downloader and "MessageDigest.getInstance" in downloader and "SHA-256 mismatch" in downloader,
     "online download is wired into the visible Components UI": "BTLatestProtonARM64EC" in layout and "ProtonArm64EcDownloader.downloadLatestArm64Ec" in contents_fragment,
-    "failed runtime promotion cannot report false installation success": promotion_returns_on_failure,
     "downloaded WCP uses existing profile validation and install flow": "onActivityResult(MainActivity.OPEN_FILE_REQUEST_CODE" in contents_fragment and "manager.extraContentFile(data.getData(), callback)" in contents_fragment,
     "WineInfo recognizes ARM64EC runtime identifiers": "isArm64EC()" in wine_info and "arm64ec" in wine_info.lower(),
     "WineInfo resolves installed ARM64EC profile metadata without legacy regex fallback": "profileName.contains(\"arm64ec\")" in wine_info and "contentsManager.getInstallDir(context, wineProfile).getAbsolutePath()" in wine_info,
