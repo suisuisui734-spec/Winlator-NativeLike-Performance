@@ -47,9 +47,11 @@ jobs:
 
       - name: Validate project configuration
         run: |
+          python3 -m py_compile scripts/*.py
           python3 scripts/validate-config.py
           test -f scripts/integrate-multi-runtime.py
           test -f scripts/integrate-nativelike-performance.py
+          test -f scripts/validate-bionic-port-readiness.py
           ! test -f scripts/integrate-manual-wine11.py
           ! test -f scripts/build-wine11-runtime.sh
           grep -q 'brunodev85/winlator.git' .gitmodules
@@ -57,6 +59,9 @@ jobs:
 
       - name: Apply project patches to pinned upstream
         run: bash scripts/prepare-upstream.sh
+
+      - name: Audit Bionic port readiness while preserving Official source
+        run: python3 scripts/validate-bionic-port-readiness.py
 
       - name: Build debug APK
         working-directory: upstream/winlator/app
