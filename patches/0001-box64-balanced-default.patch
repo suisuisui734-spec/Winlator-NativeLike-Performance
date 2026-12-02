@@ -6,6 +6,6 @@ diff --git a/app/src/main/java/com/winlator/box64/Box64Preset.java b/app/src/mai
      public static final String PERFORMANCE = "PERFORMANCE";
      public static final String CUSTOM = "CUSTOM";
 -    public static final String DEFAULT = PERFORMANCE;
-+    public static final String DEFAULT = INTERMEDIATE;
++    public static final String DEFAULT = NATIVELIKE;
      public final String id;
      public final String name;

@@ -1,75 +1,90 @@
 # Winlator NativeLike Performance
 
-An Android-only Winlator customization based on the pinned official Winlator source.
+Android customization built on the **official brunodev85/winlator source**, with a project-owned Box64 tuning profile and the existing official-source multi-runtime Wine integration.
 
-## Project direction
+## Source of truth
 
-This project uses a **multi-runtime Wine model**, not tied to one fixed Wine release.
+- Main source: https://github.com/brunodev85/winlator, pinned to commit 30aafbdb9eea47b92669201621e03cd2cf04540d.
+- App source: https://github.com/brunodev85/winlator-app, pinned to commit a030f552f452158a2db64fdb32b490fa19c0b48d.
+- The repository submodule remains https://github.com/brunodev85/winlator.git.
+- No Pipetto CMod or Winlator Mali submodule is used on this branch. NativeLike changes are applied as small, reviewable integration scripts and patches on top of the pinned official source.
 
-- The built-in Winlator Wine runtime remains available as the default fallback.
-- The optional Wine Runtime Manager includes an online Wine/Proton catalogue and a local manual-import option.
-- The online catalogue is fetched at runtime from a community-maintained index; compatible release packages are downloaded only when selected.
-- Online packages must provide a GitHub-published SHA-256 digest, pass archive extraction and a Box64 Wine-version probe, and then complete Winlator's normal prefix-generation flow.
-- Local manual runtime import accepts tar archives compressed with XZ (`.tar.xz`) or Zstandard (`.tar.zst` / `.tzst`).
-- Every successfully installed runtime detected by the manager is listed in the Wine Version selector when creating a container.
-- Each new container stores its own Wine runtime identifier and uses the corresponding container-prefix pattern.
-- Existing containers retain their saved runtime. Their runtime selector remains locked during editing to avoid changing the Wine executable underneath an existing prefix without a migration.
+## NativeLike Box64 tuning
 
-The target is arm64-v8a Android using Box64 to run compatible Linux x86-64 Wine host binaries. This is not a promise that arbitrary runtimes, ARM64EC, Bionic-only binaries, or unrelated emulator runtimes can run. A runtime must match Winlator's expected archive layout, ABI, libraries, and Wine version-detection behavior.
+New containers default to **NativeLike Balanced** instead of the stock Performance preset. It is a moderate DynaRec configuration intended to avoid the most aggressive code-block and CALL/RET transformations as the default, while enabling common fast paths.
 
-## Runtime manager
+| Box64 variable | NativeLike Balanced | Intent |
+|---|---:|---|
+| BOX64_DYNAREC_SAFEFLAGS | 1 | Common CALL/RET flag handling |
+| BOX64_DYNAREC_FASTNAN | 1 | Fast NaN handling |
+| BOX64_DYNAREC_FASTROUND | 1 | Fast rounding path |
+| BOX64_DYNAREC_X87DOUBLE | 0 | Permit float use where possible for x87 |
+| BOX64_DYNAREC_BIGBLOCK | 2 | Larger blocks without the most aggressive mode |
+| BOX64_DYNAREC_STRONGMEM | 0 | No extra strong-memory emulation |
+| BOX64_DYNAREC_FORWARD | 128 | Conservative forward-block search |
+| BOX64_DYNAREC_CALLRET | 0 | Keep the default jump-table CALL/RET path |
+| BOX64_DYNAREC_WAIT | 1 | Wait for DynaRec blocks to be ready |
+| BOX64_DYNAREC_NATIVEFLAGS | 1 | Use host flags where supported |
+| BOX64_DYNAREC_WEAKBARRIER | 1 | Weak-barrier mode |
 
-The Wine Runtime Manager is optional and collapsed by default. Open Settings → Advanced → **Show optional Wine Runtime Manager** to reveal it.
+The stock **Stability**, **Conservative**, **Intermediate**, and **Performance** choices remain available. The Performance preset is still available for per-game testing; it is not forced globally because aggressive DynaRec settings can help one game and destabilize another. Box64 documents BIGBLOCK=2 as the normal larger-block mode and describes the trade-offs of DynaRec flags, forward blocks and CALL/RET tuning in its usage guide: https://github.com/ptitSeb/box64/blob/main/docs/USAGE.md.
 
-From there users can:
-1. Browse the online Wine/Proton catalogue, or import a compatible runtime archive from device storage.
-2. Select a package and confirm its download; the app verifies its published SHA-256 before extraction.
-3. Let Box64 test the package's Wine executable and detect its actual Wine version.
-4. Generate its Wine prefix and a package-specific container-pattern archive through the existing Winlator installer flow.
-5. Remove an additional runtime only when no container is using it.
+This is a configuration profile, not a measured FPS claim. Performance improvements must be verified on-device with the same game scene, resolution, graphics driver, Wine runtime and DX wrapper. Record average FPS, 1% lows or frame-time consistency, temperature and throttling. Do not compare different settings across different scenes and call the result an optimization.
 
-The manager is not required to create or run containers. The built-in runtime continues to work when no extra runtime is installed.
+## Adaptive NativeLike execution
 
-## Container runtime selection
+The launcher enables Box64 DynaCache with a 512 MiB limit and assigns a separate cache directory for each container, Box64 version, and Wine runtime identity. This prevents cache files from being mixed when the same container changes runtime or when different containers use different runtime stacks. Cache paths are derived from the active container directory, not a shared application-wide cache. The goal is to reduce repeat-launch translation work; first launch still builds cache data and no FPS gain is claimed without device measurements. CI tests verify namespace separation and path-traversal resistance.
 
-Container creation reads the installed runtime list from Winlator's native Wine manager. If additional runtimes are installed, the Wine Version field appears in the container settings. The selected runtime is saved in the container configuration.
+For containers using the NativeLike profile, the launcher passes the selected executable path into a conservative engine detector. If the executable directory contains Unity markers (UnityPlayer.dll, GameAssembly.dll, or MonoBleedingEdge), Box64 uses BOX64_DYNAREC_BIGBLOCK=0, a mode Box64 documents as suitable for high-thread-count/JIT workloads such as Unity. Unknown games retain the NativeLike Balanced value. The detector does not change CALL/RET, memory-model, or floating-point flags, and explicit container environment variables take precedence.
 
-At startup, Winlator reads that saved identifier, resolves the matching installation under `/opt/installed-wine`, and launches the container with that runtime. Container creation also extracts the prefix pattern generated for the selected runtime; it does not silently substitute a hard-coded Wine version.
+This is an engine-aware policy, not an automatic FPS benchmark. It is designed to avoid applying the most aggressive generic setting to Unity/JIT titles. Validate it with repeatable per-game frame-time tests before treating it as a performance win.
 
-The container settings and execution flow remain based on the official Winlator source rather than mixing unrelated forks. The standard Winlator tabs, graphics settings, DX wrapper, audio, environment variables, drives, and Box64 options remain intact.
+## Multi-runtime Wine
 
-## Compatibility and limitations
+The existing official-source integration is retained:
 
-- The online source is a community catalogue, not an official Wine/Valve/Winlator service. Its contents can change independently of the APK.
-- The runtime manager accepts compatible XZ- or Zstandard-compressed Wine tar archives (including WCP release packages). A ZIP containing an arbitrary installer is not a Wine runtime archive and is not accepted.
-- The archive must contain a recognizable Wine installation with a `bin/wine` executable and required runtime files. The version probe must succeed through Box64.
-- The runtime must be compatible with the app's RootFS and Box64 environment. A runtime downloaded for another host ABI or execution layer may fail validation or launch.
-- Online catalogue variants receive separate runtime IDs and matching prefix-pattern filenames, even when they report the same Wine version.
-- Changing runtime for an existing container is intentionally not enabled because its prefix and version-specific container pattern were created for the selected runtime.
-- Successful CI compilation does not prove that every third-party runtime starts correctly. Device testing is required.
+- Built-in Winlator Wine remains the fallback.
+- The optional Wine Runtime Manager supports manual compatible XZ/Zstandard archives and an online community catalogue.
+- Packages are checked, probed through Box64 and installed through Winlator's Wine installation/prefix-generation flow.
+- Each installed runtime gets a unique identifier and its own container-prefix pattern.
+- Containers save their selected runtime; duplication preserves that selection.
+- Existing containers are not silently switched to another Wine build.
 
-## Build
+The online catalogue is community-maintained, not an official Wine, Valve or Winlator service. A package must match this app's RootFS, ABI, archive layout and launch expectations. An arbitrary archive or ARM64EC-only payload is not assumed compatible.
 
-The normal Android debug workflow builds one APK. Runtime versions are managed optionally inside the installed app; no separate runtime artifact is required.
+## Bionic and FEXCore port status
 
-1. Open GitHub Actions.
-2. Run **Android debug build - Multi Wine Runtime**, or create a pull request to trigger it.
-3. Download the `winlator-nativelike-multi-runtime-debug` artifact from the completed run.
+The separate port work is tracked in [docs/BIONIC_FEXCORE_OFFICIAL_PORT.md](docs/BIONIC_FEXCORE_OFFICIAL_PORT.md) and [porting/bionic-fexcore-status.json](porting/bionic-fexcore-status.json).
 
-The workflow checks project configuration, prepares the pinned official Winlator source, builds the debug APK, and uploads that APK. Extra Wine runtimes are imported by the optional in-app manager after installation.
+This branch keeps the official Winlator source and audits the integration points before enabling a second filesystem or ARM64EC launcher. **Bionic ImageFS, ARM64EC Wine, FEXCore/WoWBox64 lifecycle, direct ARM64EC launch and device validation are not implemented yet.** The old CMod Bionic ImageFS payload location has not been verified as a current, integrity-checkable source. Do not interpret the existence of the reference-only CMod implementation as support in this APK.
+
+CI runs `scripts/validate-bionic-port-readiness.py` to ensure that the official source pin remains intact and to report unfinished port gates.
+
+## Explicit platform limits
+
+This branch deliberately returns to official Winlator source and does **not** claim to be a Bionic or ARM64EC port.
+
+- RootFS and launch model remain those of the pinned official Winlator version.
+- Box64 is the x86_64 translation path.
+- Bionic ImageFs, FEXCore ARM64EC integration, and direct ARM64EC Wine execution are not implemented by this branch.
+- These require a separate port of the relevant Android/native runtime, filesystem installer, package layout and launch paths onto official source. They must not be faked by only changing a runtime label or copying a fork's UI.
+
+## Build and verification
+
+GitHub Actions:
+1. Checks that the upstream submodule still points to official Winlator.
+2. Checks out the pinned source and recursive submodules.
+3. Applies the Box64 default patch, the multi-runtime integration and the NativeLike performance layer.
+4. Validates the NativeLike Box64 profile and APK identity.
+5. Builds the debug APK and uploads winlator-nativelike-official-performance-debug.
+
+A successful CI build validates source integration and compilation. It does not prove better FPS, successful third-party runtime launches, Bionic compatibility or ARM64EC functionality. Those require real-device tests.
 
 ## Source layout
 
-- `upstream/winlator` — pinned official Winlator source and recursive submodules.
-- `patches/` — project-specific Box64 defaults.
-- `profiles/` — configuration examples.
-- `scripts/integrate-multi-runtime.py` — optional multi-runtime integration into the pinned app source.
-- `scripts/prepare-upstream.sh` — reproducible upstream preparation.
-
-## Development principles
-
-1. Preserve the official Winlator runtime and RootFS fallback.
-2. Keep each container's selected runtime explicit and persistent.
-3. Validate archive format and runtime launch before reporting an installation as successful.
-4. Avoid mixing app forks or copying entire mod implementations without checking their launch and prefix assumptions.
-5. Do not claim performance improvements without repeatable device measurements.
+- upstream/winlator — pinned official Winlator source.
+- patches/ — small official-source patches, including the default Box64 profile.
+- scripts/integrate-multi-runtime.py — official-source multi-runtime Wine integration.
+- scripts/integrate-nativelike-performance.py — NativeLike package identity and Box64 profile.
+- scripts/prepare-upstream.sh — reproducible source preparation.
+- scripts/validate-config.py — repository and configuration checks.

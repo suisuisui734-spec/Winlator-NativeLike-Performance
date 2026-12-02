@@ -1,8 +1,8 @@
-name: Android debug build - Multi Wine Runtime
+name: Android debug build - NativeLike Official Performance
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/nativelike-official-core, feature/nativelike-bionic-fexcore-port]
   pull_request:
   workflow_dispatch:
 
@@ -39,6 +39,8 @@ jobs:
 
       - name: Install pinned Android build tools
         run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd
           sdkmanager --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
@@ -47,13 +49,40 @@ jobs:
 
       - name: Validate project configuration
         run: |
+          python3 -m py_compile scripts/*.py
           python3 scripts/validate-config.py
           test -f scripts/integrate-multi-runtime.py
+          test -f scripts/integrate-nativelike-performance.py
+          test -f scripts/integrate-adaptive-runtime.py
+          test -f scripts/integrate-container-lifecycle.py
+          test -f scripts/validate-bionic-port-readiness.py
+          test -f scripts/verify-wcp-candidates.py
           ! test -f scripts/integrate-manual-wine11.py
           ! test -f scripts/build-wine11-runtime.sh
+          grep -q 'brunodev85/winlator.git' .gitmodules
+          ! grep -qi 'Pipetto-crypto\|winlator-mali' .gitmodules
 
       - name: Apply project patches to pinned upstream
         run: bash scripts/prepare-upstream.sh
+
+      - name: Test adaptive Box64 engine classifier
+        run: |
+          TEST_CLASSES="$RUNNER_TEMP/nativelike-profile-tests"
+          mkdir -p "$TEST_CLASSES"
+          javac -d "$TEST_CLASSES" \
+            upstream/winlator/app/app/src/main/java/com/winlator/box64/GameRuntimeProfileDetector.java \
+            tests/GameRuntimeProfileDetectorTest.java
+          java -cp "$TEST_CLASSES" GameRuntimeProfileDetectorTest
+          javac -d "$TEST_CLASSES" \
+            upstream/winlator/app/app/src/main/java/com/winlator/box64/Box64CacheLayout.java \
+            tests/Box64CacheLayoutTest.java
+          java -cp "$TEST_CLASSES" Box64CacheLayoutTest
+
+      - name: Audit Bionic port readiness while preserving Official source
+        run: python3 scripts/validate-bionic-port-readiness.py
+
+      - name: Verify pinned FEXCore and WoWBox64 WCP candidates
+        run: python3 scripts/verify-wcp-candidates.py
 
       - name: Build debug APK
         working-directory: upstream/winlator/app
@@ -61,10 +90,17 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleDebug
 
+      - name: Verify NativeLike APK identity
+        run: |
+          APK="$(find upstream/winlator/app/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
+          test -n "$APK"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "com.winlator.nativelikeperformance"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -Fx "application-label:'Winlator NativeLike Performance'"
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: winlator-nativelike-multi-runtime-debug
+          name: winlator-nativelike-official-performance-debug
           path: upstream/winlator/app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
