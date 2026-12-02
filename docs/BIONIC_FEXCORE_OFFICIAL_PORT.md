@@ -50,6 +50,14 @@ Installation must validate ELF class, machine and dynamic dependencies before pr
 
 ### 3. FEXCore/WoWBox64 lifecycle — not yet implemented
 
+A first inventory of candidate WCP artifacts is recorded in \`porting/component-candidates.json\`. It currently records immutable GitHub release URLs and published SHA-256 values for:
+- FEXCore 2611 packages from \`merkezekre2026/fexcore-wcp\` and \`The412Banner/Nightlies\`.
+- WOWBox64 0.4.5 from \`The412Banner/Nightlies\`.
+
+The FEXCore package publisher documents a WCP manifest plus \`system32/libarm64ecfex.dll\` and \`system32/libwow64fex.dll\`. This documents the expected payload shape, but is not proof the archive has been inspected or works with the Official RootFS. These artifacts are candidate component payloads only; no FEXCore/WOWBox64 selection is exposed in the APK.
+
+Use Official's component manager rather than importing CMod's Content framework wholesale:
+
 Use Official's component manager rather than importing CMod's Content framework wholesale:
 
 - Add FEXCore and WoWBox64 package definitions with version, URL, SHA-256 and expected files.
