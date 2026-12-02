@@ -19,6 +19,7 @@ wine_info = read("core/WineInfo.java")
 container_manager = read("container/ContainerManager.java")
 detail = read("ContainerDetailFragment.java")
 launcher = read("xenvironment/components/GuestProgramLauncherComponent.java")
+containers_fragment = read("ContainersFragment.java")
 image_fs = read("xenvironment/ImageFs.java")
 installer = read("xenvironment/ImageFsInstaller.java")
 
@@ -36,6 +37,7 @@ checks = {
     "container creation uses the selected runtime's own prefix": "extractContainerPatternFile(container, container.getWineVersion(), contentsManager" in container_manager,
     "container creation verifies the real Wine binary and prefix pack": 'new File(selectedWine.path, "bin/wine")' in container_manager and "hasPrefixPack" in container_manager,
     "container editor displays actual manager creation errors": "manager.getLastCreateError()" in detail,
+    "container list reloads persisted ImageFs containers on resume": "public void onResume()" in containers_fragment and "manager = new ContainerManager(getContext())" in containers_fragment and "loadContainersList();" in containers_fragment,
     "ARM64EC start installs the selected FEXCore files": "extractEmulatorsDlls()" in launcher and "contentsManager.applyContent(profile)" in launcher,
     "FEXCore unixlib is synchronized with the selected component": "reconcileFexUnixlib(fexcoreVersion)" in launcher and '"libarm64ecfex.so"' in launcher,
     "ARM64EC Wine executes directly without Box64": 'command = winePath + "/" + guestExecutable' in launcher and 'HODLL", "libwow64fex.dll"' in launcher,
