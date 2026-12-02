@@ -13,7 +13,7 @@ Android-only Bionic build under the **Winlator NativeLike Performance** identity
 ## Content catalog and runtime selection
 
 The Contents screen uses the maintained Winlator-CMOD catalog at
-`https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json`.
+`https://raw.githubusercontent.com/nicholasx417/WinNative-Components/main/contents.json`.
 A saved custom catalog URL is tried first; when it is unavailable or does not return usable records, the app retries the default catalog. The catalog is parsed only for content types supported by this source base.
 
 The container Wine/Proton selector lists only locally installed profiles whose runtime binary directory, library directory, and `prefixPack` file are present. Downloadable remote catalog entries are not treated as installed runtimes. The removed built-in Proton 9 selectors are not offered.
