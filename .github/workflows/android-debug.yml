@@ -53,6 +53,7 @@ jobs:
           python3 scripts/validate-config.py
           test -f scripts/integrate-multi-runtime.py
           test -f scripts/integrate-nativelike-performance.py
+          test -f scripts/integrate-container-lifecycle.py
           test -f scripts/validate-bionic-port-readiness.py
           test -f scripts/verify-wcp-candidates.py
           ! test -f scripts/integrate-manual-wine11.py
