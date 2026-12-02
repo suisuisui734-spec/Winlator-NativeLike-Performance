@@ -33,7 +33,7 @@ This is a configuration profile, not a measured FPS claim. Performance improveme
 
 ## Adaptive NativeLike execution
 
-The launcher now keeps a per-container, per-Box64-version DynaCache instead of forcibly disabling it. Cache storage is bounded to 512 MiB per cache directory and lives below the active container's home directory, so separate containers do not share mutable translation cache files. This is intended to reduce repeat-launch translation work and some runtime compilation stalls; the first run still has to build cache data and no FPS gain is claimed without device measurements.
+The launcher enables Box64 DynaCache with a 512 MiB limit and assigns a separate cache directory for each container, Box64 version, and Wine runtime identity. This prevents cache files from being mixed when the same container changes runtime or when different containers use different runtime stacks. Cache paths are derived from the active container directory, not a shared application-wide cache. The goal is to reduce repeat-launch translation work; first launch still builds cache data and no FPS gain is claimed without device measurements. CI tests verify namespace separation and path-traversal resistance.
 
 For containers using the NativeLike profile, the launcher passes the selected executable path into a conservative engine detector. If the executable directory contains Unity markers (UnityPlayer.dll, GameAssembly.dll, or MonoBleedingEdge), Box64 uses BOX64_DYNAREC_BIGBLOCK=0, a mode Box64 documents as suitable for high-thread-count/JIT workloads such as Unity. Unknown games retain the NativeLike Balanced value. The detector does not change CALL/RET, memory-model, or floating-point flags, and explicit container environment variables take precedence.
 
