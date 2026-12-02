@@ -31,6 +31,14 @@ The stock **Stability**, **Conservative**, **Intermediate**, and **Performance**
 
 This is a configuration profile, not a measured FPS claim. Performance improvements must be verified on-device with the same game scene, resolution, graphics driver, Wine runtime and DX wrapper. Record average FPS, 1% lows or frame-time consistency, temperature and throttling. Do not compare different settings across different scenes and call the result an optimization.
 
+## Adaptive NativeLike execution
+
+The launcher now keeps a per-container, per-Box64-version DynaCache instead of forcibly disabling it. Cache storage is bounded to 512 MiB per cache directory and lives below the active container's home directory, so separate containers do not share mutable translation cache files. This is intended to reduce repeat-launch translation work and some runtime compilation stalls; the first run still has to build cache data and no FPS gain is claimed without device measurements.
+
+For containers using the NativeLike profile, the launcher passes the selected executable path into a conservative engine detector. If the executable directory contains Unity markers (UnityPlayer.dll, GameAssembly.dll, or MonoBleedingEdge), Box64 uses BOX64_DYNAREC_BIGBLOCK=0, a mode Box64 documents as suitable for high-thread-count/JIT workloads such as Unity. Unknown games retain the NativeLike Balanced value. The detector does not change CALL/RET, memory-model, or floating-point flags, and explicit container environment variables take precedence.
+
+This is an engine-aware policy, not an automatic FPS benchmark. It is designed to avoid applying the most aggressive generic setting to Unity/JIT titles. Validate it with repeatable per-game frame-time tests before treating it as a performance win.
+
 ## Multi-runtime Wine
 
 The existing official-source integration is retained:
