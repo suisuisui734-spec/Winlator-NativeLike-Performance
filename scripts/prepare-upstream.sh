@@ -9,6 +9,7 @@ EXPECTED_APP_COMMIT="a030f552f452158a2db64fdb32b490fa19c0b48d"
 PATCH_FILE="$ROOT_DIR/patches/0001-box64-balanced-default.patch"
 MULTI_RUNTIME_INTEGRATION="$ROOT_DIR/scripts/integrate-multi-runtime.py"
 NATIVELIKE_INTEGRATION="$ROOT_DIR/scripts/integrate-nativelike-performance.py"
+ADAPTIVE_RUNTIME_INTEGRATION="$ROOT_DIR/scripts/integrate-adaptive-runtime.py"
 CONTAINER_LIFECYCLE_INTEGRATION="$ROOT_DIR/scripts/integrate-container-lifecycle.py"
 
 fail() {
@@ -37,6 +38,7 @@ fi
 
 python3 "$MULTI_RUNTIME_INTEGRATION"
 python3 "$NATIVELIKE_INTEGRATION"
+python3 "$ADAPTIVE_RUNTIME_INTEGRATION"
 python3 "$CONTAINER_LIFECYCLE_INTEGRATION"
 
 APP_JAVA="$APP_DIR/app/src/main/java/com/winlator"
