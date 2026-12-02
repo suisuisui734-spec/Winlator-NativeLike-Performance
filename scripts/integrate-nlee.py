@@ -45,7 +45,7 @@ cmake_anchor = "add_subdirectory(gladiorenderer)"
 if "add_subdirectory(nlee)" not in cmake_text:
     if cmake_text.count(cmake_anchor) != 1:
         sys.exit("ERROR: app CMakeLists anchor changed; refusing unsafe NLEE insertion")
-    cmake_text = cmake_text.replace(cmake_anchor, cmake_anchor + "\\nadd_subdirectory(nlee)", 1)
+    cmake_text = cmake_text.replace(cmake_anchor, cmake_anchor + "\nadd_subdirectory(nlee)", 1)
     cmake.write_text(cmake_text, encoding="utf-8")
 
 launcher_text = launcher.read_text(encoding="utf-8")
