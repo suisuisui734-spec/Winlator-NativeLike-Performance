@@ -1,36 +1,29 @@
-# Winlator NativeLike Performance
+# Winlator NativeLike Performance — Bionic ARM64EC
 
-Android-only build based on the pinned official Winlator source.
+Android-only Bionic Winlator build. This project uses a pinned **Winlator Mali Bionic** source revision as the actual app base; it does not build the official glibc/Box64 app and then display a Bionic label.
 
-## Scope (simplified)
+## Runtime model
 
-Removed from the build and branch working files: experimental Bionic/ARM64EC/FEXCore, multi-runtime selection/import, dual-root switching, oversized embedded runtime payloads, and experimental launcher changes.
+- **Root filesystem:** Bionic ImageFs.
+- **Windows runtime:** Proton ARM64EC, downloaded on demand from the Online Runtime Manager.
+- **Current release feed:** GameNative Proton Wine releases, selecting only `proton-wine-*-arm64ec.wcp.xz`.
+- **Integrity:** runtime release asset must publish a SHA-256 digest; the downloaded archive is checked before extraction.
+- **Runtime installation:** the package is registered under a stable `proton-<version>-arm64ec` ID. The installer verifies that `bin/wine` and the runtime's own prefix pack are present.
+- **Container creation:** the selected Proton layer's prefix pack is extracted into the new container; container creation fails with a visible reason if the runtime or prefix is incomplete.
+- **Execution:** the Bionic ARM64EC launcher uses the selected Wine binary directly and sets the FEXCore HODLL path. It does not route ARM64EC Wine through Box64.
+- **FEXCore:** the Bionic source's FEXCore manager and launcher are retained. Bundled FEXCore remains available; online FEXCore profiles can be installed from the Components manager.
 
-The project now keeps the **official Winlator container create and launch implementation**. Only three small reliability changes are applied:
+## User flow
 
-- The `+` action gives clear feedback and retries the official RootFS installer if system files are invalid.
-- RootFS installation is single-flight and exception-safe, preventing duplicate setup requests from leaving the install state stuck.
-- Returning from the container editor refreshes the list; empty-state visibility updates correctly.
-- If the stock container creation callback returns null, the editor reports failure rather than silently closing.
+1. Complete the Bionic ImageFs first-run setup.
+2. Open the container editor and tap **Download Wine/Proton**.
+3. Choose **GameNative Latest Proton ARM64EC**. The app downloads the latest compatible WCP.XZ, verifies SHA-256, extracts it and checks the Wine executable and prefix pack.
+4. Select the installed `proton-*-arm64ec` entry. The editor exposes the FEXCore selection for ARM64EC.
+5. Save the container. The app creates its directory and extracts that Proton version's matching prefix pack.
+6. Run the container. The Bionic launcher starts ARM64EC Wine directly with FEXCore.
 
-## Normal lifecycle
+## Build
 
-1. First launch installs the RootFS.
-2. The RootFS validity/version marker is checked before container creation.
-3. Stock `ContainerManager` allocates `xuser-N`, extracts the matching Wine prefix pattern and saves config.
-4. Stock launch activates the selected prefix and starts Wine/Box64.
+The build uses the pinned Winlator Mali Bionic revision `0411a4b602ed00d71bef52e6a7ccb82a8e709b1a`. CI clones its recursive submodules, applies the runtime-manager/integrity patches, checks the container and ARM64EC launch contracts, and builds the `standardDebug` APK.
 
-## Build validation
-
-CI checks the pinned upstream/app submodule revisions, patch anchors, source lifecycle assertions and builds a debug APK. Passing CI does **not** substitute for testing on the device.
-
-## Device checklist
-
-- [ ] Fresh install finishes RootFS setup and shows a success/version marker.
-- [ ] `+` opens the container editor.
-- [ ] Save creates an `xuser-N` folder and config.
-- [ ] Container appears after returning or reopening the list.
-- [ ] Run starts the selected container.
-- [ ] Existing container data remains intact.
-
-No performance tuning or extra runtime features will be added until create/run works reliably.
+Passing CI proves the source patches and APK compile. A real device launch test is still required to certify runtime behavior on the target phone.
