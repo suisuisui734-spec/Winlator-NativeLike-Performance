@@ -1,410 +1,330 @@
 #!/usr/bin/env python3
-"""Patch Winlator Mali Bionic with a verified latest Proton ARM64EC downloader."""
+"""Adapt the Pipetto Bionic CMod source for NativeLike Performance."""
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(sys.argv[1]).resolve()
 JAVA = ROOT / "app/src/main/java/com/winlator/cmod"
+RES = ROOT / "app/src/main/res"
 
-def replace(path: str, old: str, new: str, label: str) -> None:
-    file = JAVA / path
-    text = file.read_text(encoding="utf-8")
-    count = text.count(old)
+def read(path: Path) -> str:
+    if not path.is_file():
+        raise SystemExit(f"ERROR: missing upstream source: {path.relative_to(ROOT)}")
+    return path.read_text(encoding="utf-8")
+
+def write(path: Path, value: str) -> None:
+    path.write_text(value, encoding="utf-8")
+
+def replace_once(path: Path, old: str, new: str, label: str) -> None:
+    value = read(path)
+    count = value.count(old)
     if count == 0:
-        if new in text:
+        if new in value:
             return
         raise SystemExit(f"ERROR {label}: expected source anchor not found")
     if count != 1:
         raise SystemExit(f"ERROR {label}: expected one anchor, found {count}")
-    file.write_text(text.replace(old, new, 1), encoding="utf-8")
+    write(path, value.replace(old, new, 1))
 
-# Online Wine downloader: keep the existing community catalogs and add a
-# separate GameNative latest-release feed for the Bionic-compatible WCP.XZ.
-W = "contents/WineDownloader.java"
-replace(W, 'import java.nio.charset.StandardCharsets;\n',
-        'import java.nio.charset.StandardCharsets;\nimport java.security.MessageDigest;\nimport java.util.regex.Matcher;\nimport java.util.regex.Pattern;\n',
-        "Downloader SHA imports")
-replace(W, '    private static final String TAG = "WineDownloader";\n',
-        '    private static final String TAG = "WineDownloader";\n    private static final String GAMENATIVE_ARM64EC_RELEASES = "https://api.github.com/repos/GameNative/proton-wine/releases/latest";\n',
-        "Downloader latest release URL")
-replace(W, '''        public String description;
-        public String patternUrl;
+# Application identity belongs to this project. Keep the upstream Java package
+# namespace intact, but use a unique installed package ID and project label.
+gradle = ROOT / "app/build.gradle"
+value = read(gradle)
+value = re.sub(
+    r'applicationId\s+["\']com\.winlator\.cmod["\']',
+    'applicationId "com.winlator.nativelikeperformance"',
+    value,
+    count=1,
+)
+if 'applicationId "com.winlator.nativelikeperformance"' not in value:
+    raise SystemExit("ERROR app identity: Gradle applicationId not updated")
+# The old build task embedded Proton 9.0 ARM64EC and x86_64 into the APK.
+# Retain the Bionic ImageFs download/checksum task, and install Proton on demand.
+start = value.find('tasks.register("downloadProton")')
+if start >= 0:
+    marker = 'tasks.register("prepareKotlinBuildScriptModel"){}'
+    end = value.find(marker, start)
+    if end < 0:
+        raise SystemExit("ERROR Gradle: could not locate end of bundled Proton task")
+    after = end + len(marker)
+    android = value.find("\nandroid {", after)
+    if android < 0:
+        raise SystemExit("ERROR Gradle: android block not found after Proton task")
+    value = value[:start] + marker + "\npreBuild.dependsOn(downloadImageFS)\n" + value[android:]
+elif "downloadProton" in value or "proton-9.0-arm64ec" in value:
+    raise SystemExit("ERROR Gradle: legacy bundled Proton 9.0 task remains")
+else:
+    if "preBuild.dependsOn(downloadImageFS)" not in value:
+        marker = 'tasks.register("prepareKotlinBuildScriptModel"){}'
+        if marker not in value:
+            raise SystemExit("ERROR Gradle: prepareKotlinBuildScriptModel anchor missing")
+        value = value.replace(marker, marker + "\npreBuild.dependsOn(downloadImageFS)", 1)
+write(gradle, value)
 
-        public CloudWineOption(String title, String targetVersionName, String runtimeUrl, String description) {
-            this(title, targetVersionName, runtimeUrl, description, null);
-        }
+manifest = ROOT / "app/src/main/AndroidManifest.xml"
+replace_once(
+    manifest,
+    'android:label="Winlator CMOD"',
+    'android:label="@string/app_name"',
+    "launcher label",
+)
+strings = RES / "values/strings.xml"
+value = read(strings)
+old_label = '<string name="app_name">Winlator</string>'
+new_label = '<string name="app_name">Winlator NativeLike Performance</string>'
+if old_label in value:
+    value = value.replace(old_label, new_label, 1)
+elif new_label not in value:
+    raise SystemExit("ERROR app label: app_name string anchor missing")
+if 'name="download_latest_proton_arm64ec"' not in value:
+    value = value.replace(
+        new_label,
+        new_label + '\n    <string name="download_latest_proton_arm64ec">Download Latest Proton ARM64EC</string>'
+        + '\n    <string name="downloading_latest_proton_arm64ec">Downloading latest Proton ARM64EC…</string>',
+        1,
+    )
+write(strings, value)
 
-        public CloudWineOption(String title, String targetVersionName, String runtimeUrl, String description, String patternUrl) {
-            this.title = title;
-            this.targetVersionName = targetVersionName;
-            this.runtimeUrl = runtimeUrl;
-            this.description = description;
-            this.patternUrl = patternUrl;
-        }''',
-'''        public String description;
-        public String patternUrl;
-        public String expectedSha256;
+# Add the online-runtime action next to the existing manual WCP import button.
+layout = RES / "layout/contents_fragment.xml"
+value = read(layout)
+button = '''        <Button
+            android:id="@+id/BTLatestProtonARM64EC"
+            style="@style/ButtonNeutral"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/download_latest_proton_arm64ec" />'''
+if "BTLatestProtonARM64EC" not in value:
+    anchor = '''            android:layout_weight="1"
+            android:text="@string/install_content" />'''
+    if value.count(anchor) != 1:
+        raise SystemExit("ERROR contents layout: install button anchor missing")
+    value = value.replace(anchor, anchor + "\n\n" + button, 1)
+write(layout, value)
 
-        public CloudWineOption(String title, String targetVersionName, String runtimeUrl, String description) {
-            this(title, targetVersionName, runtimeUrl, description, null, null);
-        }
+# The current official GameNative feed publishes CMOD/Ludashi .wcp.xz assets.
+# Use GitHub's latest-release API and verify the API-published SHA-256 digest
+# before handing the archive to the existing, profile-aware ContentsManager.
+downloader = JAVA / "contents/ProtonArm64EcDownloader.java"
+downloader.parent.mkdir(parents=True, exist_ok=True)
+write(downloader, r'''package com.winlator.cmod.contents;
 
-        public CloudWineOption(String title, String targetVersionName, String runtimeUrl, String description, String patternUrl) {
-            this(title, targetVersionName, runtimeUrl, description, patternUrl, null);
-        }
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 
-        public CloudWineOption(String title, String targetVersionName, String runtimeUrl, String description, String patternUrl, String expectedSha256) {
-            this.title = title;
-            this.targetVersionName = targetVersionName;
-            this.runtimeUrl = runtimeUrl;
-            this.description = description;
-            this.patternUrl = patternUrl;
-            this.expectedSha256 = expectedSha256;
-        }''',
-        "Downloader model stores published digest")
-replace(W, '''        return installed;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.util.Locale;
+
+public final class ProtonArm64EcDownloader {
+    private static final String RELEASE_API =
+            "https://api.github.com/repos/GameNative/proton-wine/releases/latest";
+    private static final String USER_AGENT = "Winlator-NativeLike-Performance";
+
+    public interface Callback {
+        void onDownloaded(File archive, String releaseTag);
+        void onFailed(String message, Exception error);
     }
 
-    private static AlertDialog sActiveWelcomeDialog = null;''',
-'''        installed.sort((left, right) -> {
-            boolean leftArm64Ec = left.toLowerCase(Locale.US).startsWith("proton-") && left.toLowerCase(Locale.US).endsWith("-arm64ec");
-            boolean rightArm64Ec = right.toLowerCase(Locale.US).startsWith("proton-") && right.toLowerCase(Locale.US).endsWith("-arm64ec");
-            if (leftArm64Ec != rightArm64Ec) return leftArm64Ec ? -1 : 1;
-            return compareRuntimeVersions(right, left);
-        });
-        return installed;
-    }
+    private ProtonArm64EcDownloader() {}
 
-    private static int compareRuntimeVersions(String left, String right) {
-        Matcher a = Pattern.compile("(\\\\d+)").matcher(left);
-        Matcher b = Pattern.compile("(\\\\d+)").matcher(right);
-        while (a.find() && b.find()) {
-            int x;
-            int y;
-            try { x = Integer.parseInt(a.group(1)); } catch (NumberFormatException e) { x = 0; }
-            try { y = Integer.parseInt(b.group(1)); } catch (NumberFormatException e) { y = 0; }
-            if (x != y) return Integer.compare(x, y);
-        }
-        return left.compareToIgnoreCase(right);
-    }
+    public static void downloadLatestArm64Ec(Context context, Callback callback) {
+        Context appContext = context.getApplicationContext();
+        Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            File part = null;
+            try {
+                JSONObject release = getJson(RELEASE_API);
+                String tag = release.optString("tag_name", "latest");
+                JSONArray assets = release.optJSONArray("assets");
+                if (assets == null) throw new IllegalStateException("Release has no assets");
 
-    private static AlertDialog sActiveWelcomeDialog = null;''',
-        "Installed runtime list prioritizes newest ARM64EC")
-replace(W, '''            "🌐 Custom Catalog URL...",
-            "📁 Installed on Device"''',
-'''            "🌐 Custom Catalog URL...",
-            "📁 Installed on Device",
-            "⭐ GameNative Latest Proton ARM64EC"''',
-        "Downloader adds GameNative latest feed")
-replace(W, '''                } else if (position == 4) {
-                    loaderHolder[0].run();
-                }''',
-'''                } else if (position == 4) {
-                    loaderHolder[0].run();
-                } else if (position == 5) {
-                    activeCatalogUrl[0] = GAMENATIVE_ARM64EC_RELEASES;
-                    loaderHolder[0].run();
-                }''',
-        "Downloader selects GameNative latest feed")
-replace(W, '''                JSONArray array = new JSONArray(sb.toString());
-                for (int i = 0; i < array.length(); i++) {''',
-'''                String response = sb.toString();
-                if (GAMENATIVE_ARM64EC_RELEASES.equals(repoUrl)) {
-                    JSONObject release = new JSONObject(response);
-                    JSONArray assets = release.optJSONArray("assets");
-                    if (assets != null) {
-                        for (int i = 0; i < assets.length(); i++) {
-                            JSONObject asset = assets.optJSONObject(i);
-                            if (asset == null) continue;
-                            String assetName = asset.optString("name", "");
-                            if (!assetName.startsWith("proton-wine-") || !assetName.endsWith("-arm64ec.wcp.xz")) continue;
-                            String digest = asset.optString("digest", "");
-                            if (!digest.matches("(?i)^sha256:[0-9a-f]{64}$")) continue;
-                            String suffix = assetName.substring("proton-wine-".length(), assetName.length() - ".wcp.xz".length());
-                            String runtimeId = "proton-" + suffix;
-                            String downloadUrl = asset.optString("browser_download_url", "");
-                            if (downloadUrl.isEmpty()) continue;
-                            String releaseTag = release.optString("tag_name", "latest");
-                            list.add(new CloudWineOption(
-                                    "Proton " + suffix.replace("-arm64ec", "") + " ARM64EC",
-                                    runtimeId,
-                                    downloadUrl,
-                                    "GameNative latest release • " + releaseTag + " • SHA-256 verified",
-                                    null,
-                                    digest.substring("sha256:".length())
-                            ));
-                        }
+                JSONObject selected = null;
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject candidate = assets.optJSONObject(i);
+                    if (candidate == null) continue;
+                    String name = candidate.optString("name", "");
+                    if (name.startsWith("proton-wine-") && name.endsWith("-arm64ec.wcp.xz")) {
+                        selected = candidate;
+                        break;
                     }
-                    return list;
                 }
+                if (selected == null)
+                    throw new IllegalStateException("Latest release has no CMOD ARM64EC WCP.XZ asset");
 
-                JSONArray array = new JSONArray(response);
-                for (int i = 0; i < array.length(); i++) {''',
-        "Downloader parses GitHub release and ARM64EC asset")
+                String assetName = selected.getString("name");
+                String downloadUrl = selected.getString("browser_download_url");
+                String digest = selected.optString("digest", "");
+                if (!digest.matches("(?i)^sha256:[0-9a-f]{64}$"))
+                    throw new IllegalStateException("GitHub release does not publish a valid SHA-256 digest");
 
-replace(W, '''                downloadFileWithDetailedProgress(urlStr, wcpFile, (progress, readBytes, totalBytes) -> {
-                    activity.runOnUiThread(() -> {
-                        pbDownload.setProgress(progress);
-                        tvProgressPercent.setText(progress + "%");
-                        String statusStr = String.format(Locale.US, "%.1f MB / %.1f MB", (readBytes / (1024.0 * 1024.0)), (totalBytes / (1024.0 * 1024.0)));
-                        tvProgressStatus.setText("Downloading runtime: " + statusStr);
-                    });
-                });
+                long expectedSize = selected.optLong("size", -1);
+                File output = new File(appContext.getCacheDir(), assetName);
+                part = new File(appContext.getCacheDir(), assetName + ".part");
+                downloadAndVerify(downloadUrl, part, expectedSize, digest.substring(7));
+                if (output.exists() && !output.delete())
+                    throw new IllegalStateException("Unable to replace cached runtime archive");
+                if (!part.renameTo(output))
+                    throw new IllegalStateException("Unable to finalize downloaded runtime archive");
 
-                // Download container pattern if URL provided''',
-'''                downloadFileWithDetailedProgress(urlStr, wcpFile, (progress, readBytes, totalBytes) -> {
-                    activity.runOnUiThread(() -> {
-                        pbDownload.setProgress(progress);
-                        tvProgressPercent.setText(progress + "%");
-                        String statusStr = String.format(Locale.US, "%.1f MB / %.1f MB", (readBytes / (1024.0 * 1024.0)), (totalBytes / (1024.0 * 1024.0)));
-                        tvProgressStatus.setText("Downloading runtime: " + statusStr);
-                    });
-                });
-                if (option.expectedSha256 != null && !option.expectedSha256.isEmpty()) {
-                    String actual = sha256(wcpFile);
-                    if (!actual.equalsIgnoreCase(option.expectedSha256))
-                        throw new java.io.IOException("Proton SHA-256 mismatch; downloaded package rejected.");
-                }
+                File completed = output;
+                main.post(() -> callback.onDownloaded(completed, tag));
+            } catch (Exception e) {
+                if (part != null) part.delete();
+                String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                main.post(() -> callback.onFailed(message, e));
+            }
+        }, "proton-arm64ec-downloader").start();
+    }
 
-                // Download container pattern if URL provided''',
-        "Downloader verifies SHA-256 before extraction")
-replace(W, '''                File finalSavedPatternFile = patternFile;
-
-                activity.runOnUiThread(() -> {''',
-'''                File finalSavedPatternFile = patternFile;
-                File stagingDir = new File(cacheDir, "runtime-staging-" + versionName + "-" + System.currentTimeMillis());
-                File finalStagingDir = stagingDir;
-
-                activity.runOnUiThread(() -> {''',
-        "Downloader isolated staging directory")
-replace(W, '                contentsManager.extraContentFile(Uri.fromFile(wcpFile), new ContentsManager.OnInstallFinishedCallback() {',
-        '                contentsManager.extraContentFile(Uri.fromFile(wcpFile), finalStagingDir, versionName, new ContentsManager.OnInstallFinishedCallback() {',
-        "Downloader installs using canonical Wine identifier and stage directory")
-replace(W, '''                        if (finalSavedPatternFile != null) FileUtils.delete(finalSavedPatternFile);
-                        activity.runOnUiThread(() -> {
-                            llProgress.setVisibility(View.GONE);
-                            AppUtils.showToast(activity, "Installation failed: " + reason);''',
-'''                        if (finalSavedPatternFile != null) FileUtils.delete(finalSavedPatternFile);
-                        FileUtils.delete(finalStagingDir);
-                        activity.runOnUiThread(() -> {
-                            llProgress.setVisibility(View.GONE);
-                            AppUtils.showToast(activity, "Installation failed: " + reason);''',
-        "Downloader clears failed staging directory")
-replace(W, '                        contentsManager.finishInstallContent(profile, new ContentsManager.OnInstallFinishedCallback() {',
-        '                        contentsManager.finishInstallContent(profile, finalStagingDir, new ContentsManager.OnInstallFinishedCallback() {',
-        "Downloader finalizes its own staging directory")
-replace(W, '''                                contentsManager.syncContents();
-                                activity.runOnUiThread(() -> {''',
-'''                                if (versionName.toLowerCase(Locale.US).endsWith("-arm64ec")) {
-                                    File runtimeDir = profile.installedDirect
-                                            ? new File(activity.getFilesDir(), "imagefs/opt/" + versionName)
-                                            : ContentsManager.getInstallDir(activity, profile);
-                                    File wineExecutable = new File(runtimeDir, "bin/wine");
-                                    boolean hasPrefixPack = new File(runtimeDir, "prefixPack.txz").isFile()
-                                            || new File(runtimeDir, "prefixPack.tzst").isFile()
-                                            || new File(runtimeDir, "container_pattern.tzst").isFile();
-                                    if (!wineExecutable.isFile() || !hasPrefixPack) {
-                                        FileUtils.delete(runtimeDir);
-                                        activity.runOnUiThread(() -> {
-                                            llProgress.setVisibility(View.GONE);
-                                            AppUtils.showToast(activity, "ARM64EC package incomplete: bin/wine or its matching prefix pack is missing.");
-                                        });
-                                        return;
-                                    }
-                                }
-
-                                contentsManager.syncContents();
-                                activity.runOnUiThread(() -> {''',
-        "Downloader verifies installed Wine executable and its own prefix")
-replace(W, '    private static void deleteWineVersion(Context context, String verName) {',
-'''    private static String sha256(File file) throws Exception {
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-        try (InputStream input = new java.io.FileInputStream(file)) {
-            byte[] buffer = new byte[64 * 1024];
+    private static JSONObject getJson(String address) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("Accept", "application/vnd.github+json");
+        connection.setRequestProperty("User-Agent", USER_AGENT);
+        connection.setConnectTimeout(30000);
+        connection.setReadTimeout(30000);
+        try (InputStream input = connection.getInputStream();
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[8192];
             int read;
-            while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+            return new JSONObject(output.toString("UTF-8"));
+        } finally {
+            connection.disconnect();
         }
-        StringBuilder result = new StringBuilder(64);
-        for (byte b : digest.digest()) result.append(String.format(Locale.US, "%02x", b & 0xff));
-        return result.toString();
     }
 
-    private static void deleteWineVersion(Context context, String verName) {''',
-        "Downloader SHA-256 implementation")
-
-
-# ContentsManager must preserve the requested identifier in both direct /opt
-# installs and manifest-based installs. Direct installs must not be moved twice.
-C = "contents/ContentsManager.java"
-replace(C,
-'''    public void extraContentFile(Uri uri, OnInstallFinishedCallback callback) {
-        extraContentFile(uri, getTmpDir(context), callback);
-    }
-
-    // Extracts into the given staging directory, so several packages can be installed at the same time.
-    public void extraContentFile(Uri uri, File file, OnInstallFinishedCallback callback) {
-        FileUtils.delete(file);''',
-'''    public void extraContentFile(Uri uri, OnInstallFinishedCallback callback) {
-        extraContentFile(uri, getTmpDir(context), null, callback);
-    }
-
-    // Extracts into the given staging directory, preserving a canonical runtime ID when supplied.
-    public void extraContentFile(Uri uri, File file, OnInstallFinishedCallback callback) {
-        extraContentFile(uri, file, null, callback);
-    }
-
-    public void extraContentFile(Uri uri, File file, String canonicalWineVersion, OnInstallFinishedCallback callback) {
-        FileUtils.delete(file);''',
-    "ContentsManager canonical install overload")
-replace(C,
-'''                String name = new File(uri.getPath()).getName().replace(".tzst", "").replace(".wcp", "").replace(".tar.xz", "");
-                ContentProfile autoProfile = new ContentProfile();
-                autoProfile.type = name.contains("proton") ? ContentProfile.ContentType.CONTENT_TYPE_PROTON : ContentProfile.ContentType.CONTENT_TYPE_WINE;
-                autoProfile.verName = name;''',
-'''                String name = canonicalWineVersion != null && !canonicalWineVersion.isEmpty()
-                        ? canonicalWineVersion
-                        : new File(uri.getPath()).getName().replace(".tzst", "").replace(".wcp", "").replace(".tar.xz", "");
-                ContentProfile autoProfile = new ContentProfile();
-                autoProfile.type = name.toLowerCase(java.util.Locale.US).contains("proton")
-                        ? ContentProfile.ContentType.CONTENT_TYPE_PROTON : ContentProfile.ContentType.CONTENT_TYPE_WINE;
-                autoProfile.verName = name;''',
-    "ContentsManager names direct Proton installs correctly")
-replace(C,
-'''        ContentProfile profile = readProfile(proFile);
-        if (profile == null) {
-            callback.onFailed(InstallFailedReason.ERROR_BADPROFILE, null);
-            return;
-        }
-
-        callback.onSucceed(profile);''',
-'''        ContentProfile profile = readProfile(proFile);
-        if (profile == null) {
-            callback.onFailed(InstallFailedReason.ERROR_BADPROFILE, null);
-            return;
-        }
-        if (canonicalWineVersion != null && !canonicalWineVersion.isEmpty()
-                && canonicalWineVersion.toLowerCase(java.util.Locale.US).endsWith("-arm64ec")) {
-            profile.type = ContentProfile.ContentType.CONTENT_TYPE_PROTON;
-            profile.verName = canonicalWineVersion;
-            if (profile.verCode <= 0) profile.verCode = 1;
-        }
-
-        callback.onSucceed(profile);''',
-    "ContentsManager canonicalizes manifest Proton profile")
-replace(C,
-'''    public void finishInstallContent(ContentProfile profile, File stagingDir, OnInstallFinishedCallback callback) {
-        File installPath = getInstallDir(context, profile);''',
-'''    public void finishInstallContent(ContentProfile profile, File stagingDir, OnInstallFinishedCallback callback) {
-        if (profile != null && profile.installedDirect) {
-            callback.onSucceed(profile);
-            return;
-        }
-        File installPath = getInstallDir(context, profile);''',
-    "ContentsManager does not double-move a direct /opt install")
-
-
-# ContainerManager makes a missing runtime/prefix reason visible to the editor.
-M = "container/ContainerManager.java"
-replace(M, '''    private final File homeDir;
-    private final Context context;''',
-'''    private final File homeDir;
-    private final Context context;
-    private volatile String lastCreateError = "";''',
-    "ContainerManager stores the last creation error")
-replace(M, '''    public ArrayList<Container> getContainers() {
-        return containers;
-    }
-''',
-'''    public ArrayList<Container> getContainers() {
-        return containers;
-    }
-
-    public String getLastCreateError() {
-        return lastCreateError;
-    }
-''',
-    "ContainerManager exposes creation diagnostics")
-replace(M,
-'''    private Container createContainer(JSONObject data, ContentsManager contentsManager) {
-        try {
-            int id = getNextContainerId();''',
-'''    private Container createContainer(JSONObject data, ContentsManager contentsManager) {
-        lastCreateError = "";
-        File containerDir = null;
-        try {
-            int id = getNextContainerId();''',
-    "ContainerManager clears previous creation error")
-replace(M,
-'''            File containerDir = new File(homeDir, ImageFs.USER+"-"+id);
-            if (!containerDir.exists() && !containerDir.mkdirs()) return null;
-
-            Container container = new Container(id, this);''',
-'''            containerDir = new File(homeDir, ImageFs.USER+ "-"+id);
-            if (!containerDir.exists() && !containerDir.mkdirs()) {
-                lastCreateError = "Unable to create the container directory. Check available storage.";
-                return null;
+    private static void downloadAndVerify(String address, File destination,
+                                          long expectedSize, String expectedSha256) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(address).openConnection();
+        connection.setRequestMethod("GET");
+        connection.setRequestProperty("User-Agent", USER_AGENT);
+        connection.setConnectTimeout(30000);
+        connection.setReadTimeout(120000);
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        long total = 0;
+        try (InputStream input = connection.getInputStream();
+             FileOutputStream output = new FileOutputStream(destination, false)) {
+            byte[] buffer = new byte[128 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+                digest.update(buffer, 0, read);
+                total += read;
             }
+            output.getFD().sync();
+        } finally {
+            connection.disconnect();
+        }
+        if (expectedSize > 0 && total != expectedSize)
+            throw new IllegalStateException("Downloaded archive size does not match GitHub release metadata");
+        StringBuilder actual = new StringBuilder(64);
+        for (byte value : digest.digest()) actual.append(String.format(Locale.US, "%02x", value & 0xff));
+        if (!actual.toString().equalsIgnoreCase(expectedSha256))
+            throw new SecurityException("Proton ARM64EC SHA-256 mismatch; archive rejected");
+    }
+}
+''')
 
-            Container container = new Container(id, this);''',
-    "ContainerManager reports directory failure")
-replace(M,
-'''            container.setWineVersion(data.getString("wineVersion"));
-
-            if (!extractContainerPatternFile(container, container.getWineVersion(), contentsManager, containerDir, null)) {
-                FileUtils.delete(containerDir);
-                return null;
-            }''',
-'''            container.setWineVersion(data.getString("wineVersion"));
-            WineInfo selectedWine = WineInfo.fromIdentifier(context, contentsManager, container.getWineVersion());
-            if (selectedWine.isArm64EC()) {
-                File wineExecutable = new File(selectedWine.path, "bin/wine");
-                boolean hasPrefixPack = new File(selectedWine.path, "prefixPack.txz").isFile()
-                        || new File(selectedWine.path, "prefixPack.tzst").isFile()
-                        || new File(selectedWine.path, "container_pattern.tzst").isFile();
-                if (!wineExecutable.isFile() || !hasPrefixPack) {
-                    lastCreateError = "The selected Proton ARM64EC runtime is incomplete. Reinstall it from Online Runtime Manager.";
-                    FileUtils.delete(containerDir);
-                    return null;
+# Wire the button into the existing WCP import/validation/installation flow.
+contentsFragment = JAVA / "ContentsFragment.java"
+value = read(contentsFragment)
+if "ProtonArm64EcDownloader" not in value:
+    anchor = 'import com.winlator.cmod.contents.Downloader;'
+    if anchor not in value:
+        raise SystemExit("ERROR ContentsFragment: Downloader import anchor missing")
+    value = value.replace(anchor, anchor + "\nimport com.winlator.cmod.contents.ProtonArm64EcDownloader;", 1)
+anchor = '''        recyclerView = layout.findViewById(R.id.RecyclerView);'''
+insert = '''        View btLatestProton = layout.findViewById(R.id.BTLatestProtonARM64EC);
+        btLatestProton.setOnClickListener(v -> {
+            btLatestProton.setEnabled(false);
+            btLatestProton.setAlpha(0.65f);
+            ProtonArm64EcDownloader.downloadLatestArm64Ec(requireContext(), new ProtonArm64EcDownloader.Callback() {
+                @Override
+                public void onDownloaded(File archive, String releaseTag) {
+                    if (!isAdded()) {
+                        archive.delete();
+                        return;
+                    }
+                    btLatestProton.setEnabled(true);
+                    btLatestProton.setAlpha(1.0f);
+                    Intent importIntent = new Intent();
+                    importIntent.setData(Uri.fromFile(archive));
+                    onActivityResult(MainActivity.OPEN_FILE_REQUEST_CODE, Activity.RESULT_OK, importIntent);
+                    AppUtils.showToast(requireContext(), "Downloaded " + releaseTag + "; verifying and installing ARM64EC runtime");
                 }
-            }
 
-            if (!extractContainerPatternFile(container, container.getWineVersion(), contentsManager, containerDir, null)) {
-                lastCreateError = "The selected Wine/Proton prefix pack could not be extracted.";
-                FileUtils.delete(containerDir);
-                return null;
-            }''',
-    "ContainerManager validates selected ARM64EC runtime and prefix")
-replace(M,
-'''            container.saveData();
-            loadContainers();
-            return container;
-        } catch (JSONException e) {
-            e.printStackTrace();
+                @Override
+                public void onFailed(String message, Exception error) {
+                    if (!isAdded()) return;
+                    btLatestProton.setEnabled(true);
+                    btLatestProton.setAlpha(1.0f);
+                    android.widget.Toast.makeText(requireContext(),
+                            "Proton ARM64EC download failed: " + message,
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        });
+
+'''
+if "BTLatestProtonARM64EC" not in value:
+    if value.count(anchor) != 1:
+        raise SystemExit("ERROR ContentsFragment: RecyclerView anchor missing")
+    value = value.replace(anchor, insert + anchor, 1)
+# Remove the downloaded cache copy after ContentsManager has extracted it.
+if "deleteDownloadedRuntimeArchive" not in value:
+    value = value.replace(
+        '''                    public void onFailed(ContentsManager.InstallFailedReason reason, Exception e) {
+                        int msgId = switch (reason) {''',
+        '''                    public void onFailed(ContentsManager.InstallFailedReason reason, Exception e) {
+                        deleteDownloadedRuntimeArchive(data.getData());
+                        int msgId = switch (reason) {''',
+        1,
+    )
+    value = value.replace(
+        '''                    public void onSucceed(ContentProfile profile) {
+                        if (isExtracting) {''',
+        '''                    public void onSucceed(ContentProfile profile) {
+                        deleteDownloadedRuntimeArchive(data.getData());
+                        if (isExtracting) {''',
+        1,
+    )
+    close = '''    private void loadContentList() {'''
+    helper = '''    private void deleteDownloadedRuntimeArchive(Uri uri) {
+        if (uri == null || !"file".equals(uri.getScheme()) || uri.getPath() == null) return;
+        try {
+            File archive = new File(uri.getPath()).getCanonicalFile();
+            File cache = requireContext().getCacheDir().getCanonicalFile();
+            if (archive.getParentFile() != null && archive.getParentFile().equals(cache))
+                archive.delete();
+        } catch (Exception ignored) {
         }
-        return null;''',
-'''            container.saveData();
-            loadContainers();
-            return container;
-        } catch (JSONException e) {
-            lastCreateError = "Invalid container settings: " + e.getMessage();
-            Log.e("ContainerManager", "Container creation failed", e);
-        } catch (Exception e) {
-            lastCreateError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-            Log.e("ContainerManager", "Container creation failed", e);
-        }
-        if (containerDir != null && containerDir.exists()) FileUtils.delete(containerDir);
-        if (lastCreateError.isEmpty()) lastCreateError = "Container creation failed. Check Wine runtime and storage.";
-        return null;''',
-    "ContainerManager reports all creation failures")
+    }
 
+'''
+    if close not in value:
+        raise SystemExit("ERROR ContentsFragment: loadContentList anchor missing")
+    value = value.replace(close, helper + close, 1)
+write(contentsFragment, value)
 
-# Refresh the list when returning from the detail page. The editor creates its
-# own ContainerManager, so the list fragment must reload persisted ImageFs data.
-L = "ContainersFragment.java"
-replace(L,
-'''    private void loadContainersList() {
-        ArrayList<Container> containers = manager.getContainers();''',
-'''    @Override
+# Refresh the persistent container directory after returning to the tab.
+containersFragment = JAVA / "ContainersFragment.java"
+value = read(containersFragment)
+if "public void onResume()" not in value:
+    anchor = '''    private void loadContainersList() {'''
+    method = '''    @Override
     public void onResume() {
         super.onResume();
         if (getContext() != null && recyclerView != null && emptyTextView != null) {
@@ -413,57 +333,18 @@ replace(L,
         }
     }
 
-    private void loadContainersList() {
-        ArrayList<Container> containers = manager.getContainers();''',
-    "ContainersFragment reloads containers on resume")
-replace(L,
-'''Would you like to download Proton 10 arm64ec (Recommended) now?''',
-'''Would you like to download the latest Proton ARM64EC runtime now?''',
-    "ContainersFragment offers latest ARM64EC Proton")
+'''
+    if anchor not in value:
+        raise SystemExit("ERROR ContainersFragment: list reload anchor missing")
+    value = value.replace(anchor, method + anchor, 1)
+# Make empty-state visibility correct after container creation/removal.
+value = value.replace(
+    '''        recyclerView.setAdapter(new ContainersAdapter(containers));
+        if (containers.isEmpty()) emptyTextView.setVisibility(View.VISIBLE);''',
+    '''        recyclerView.setAdapter(new ContainersAdapter(containers));
+        emptyTextView.setVisibility(containers.isEmpty() ? View.VISIBLE : View.GONE);''',
+    1,
+)
+write(containersFragment, value)
 
-# The editor stays open on failure instead of returning to an empty container list.
-D = "ContainerDetailFragment.java"
-replace(D,
-'''                    manager.createContainerAsync(data, contentsManager, (container) -> {
-                        if (container != null) {
-                            this.container = container;
-                            container.putExtra("fullscreenMode", String.valueOf(fullscreenMode));
-                            container.putExtra("screenAlignment", String.valueOf(screenAlignment));
-                            container.saveData();
-                            saveWineRegistryKeys(view);
-                        }
-                        preloaderDialog.close();
-                        getActivity().onBackPressed();
-                    });''',
-'''                    manager.createContainerAsync(data, contentsManager, (container) -> {
-                        preloaderDialog.close();
-                        if (container == null) {
-                            String reason = manager.getLastCreateError();
-                            if (reason == null || reason.trim().isEmpty())
-                                reason = "Container creation failed. Check the Proton runtime and prefix pack.";
-                            Toast.makeText(context, reason, Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        this.container = container;
-                        container.putExtra("fullscreenMode", String.valueOf(fullscreenMode));
-                        container.putExtra("screenAlignment", String.valueOf(screenAlignment));
-                        container.saveData();
-                        saveWineRegistryKeys(view);
-                        getActivity().onBackPressed();
-                    });''',
-    "ContainerDetailFragment keeps editor open on failure")
-
-# Keep the distributable identity owned by this project. The Bionic source
-# reference may have its own upstream branding, but the standard APK must not.
-G = ROOT / "app/build.gradle"
-gradle = G.read_text(encoding="utf-8")
-old_identity = '            applicationId "com.winlator.mali"\n            resValue "string", "app_name", "Winlator Mali"'
-new_identity = '            applicationId "com.winlator.nativelikeperformance"\n            resValue "string", "app_name", "Winlator NativeLike Performance"'
-if old_identity in gradle:
-    if gradle.count(old_identity) != 1:
-        raise SystemExit("ERROR app identity: expected exactly one standard Mali flavor block")
-    G.write_text(gradle.replace(old_identity, new_identity, 1), encoding="utf-8")
-elif new_identity not in gradle:
-    raise SystemExit("ERROR app identity: expected standard flavor block not found")
-
-print("Applied Bionic Proton ARM64EC runtime integration and project-owned app identity.")
+print("Prepared Pipetto Bionic CMod with NativeLike branding, online Proton ARM64EC download, SHA-256 verification and container-list refresh.")
