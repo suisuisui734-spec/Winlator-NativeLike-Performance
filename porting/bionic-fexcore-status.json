@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "source_base": {
+    "repository": "https://github.com/brunodev85/winlator",
+    "commit": "30aafbdb9eea47b92669201621e03cd2cf04540d",
+    "app_repository": "https://github.com/brunodev85/winlator-app",
+    "app_commit": "a030f552f452158a2db64fdb32b490fa19c0b48d"
+  },
+  "reference_only": {
+    "repository": "https://github.com/Pipetto-crypto/winlator",
+    "commit": "43d2bab51d0cceb5668e8dea9335085432dfad6c",
+    "allowed_use": "architecture and behavior comparison only; never as the application submodule"
+  },
+  "port_status": {
+    "official_source_preserved": "implemented",
+    "bionic_imagefs_backend": "not_started",
+    "verified_bionic_imagefs_payload": "blocked_unverified_source",
+    "container_backend_selection": "not_started",
+    "arm64ec_wine_identity_and_abi_probe": "not_started",
+    "fexcore_and_wowbox64_component_lifecycle": "not_started",
+    "arm64ec_direct_launcher": "not_started",
+    "arm64ec_prefix_pack_mapping": "not_started",
+    "bionic_sysv_shm_native_support": "not_started",
+    "device_container_creation_test": "not_tested",
+    "device_game_launch_and_performance_test": "not_tested"
+  },
+  "release_gate": "do_not_claim_bionic_or_arm64ec_support_until_all_required_port_status_items_are_implemented_and_device_tested"
+}
