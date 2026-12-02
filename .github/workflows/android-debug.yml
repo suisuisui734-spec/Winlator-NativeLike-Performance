@@ -23,7 +23,7 @@ jobs:
       - name: Checkout project (Bionic upstream is pinned by prepare-upstream)
         uses: actions/checkout@v4
         with:
-          submodules: false
+          submodules: recursive
           fetch-depth: 1
 
       - name: Set up Java 17
@@ -53,19 +53,19 @@ jobs:
         run: bash scripts/prepare-upstream.sh
 
       - name: Build Bionic standard debug APK
-        working-directory: upstream/winlator-bionic
+        working-directory: upstream/winlator
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleStandardDebug --no-daemon --max-workers=1 --stacktrace
 
       - name: Verify APK output
         run: |
-          test -n "$(find upstream/winlator-bionic/app/build/outputs/apk/standard/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
+          test -n "$(find upstream/winlator/app/build/outputs/apk/standard/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
 
       - name: Upload Bionic debug APK
         uses: actions/upload-artifact@v4
         with:
           name: winlator-bionic-proton-arm64ec-debug
-          path: upstream/winlator-bionic/app/build/outputs/apk/standard/debug/*.apk
+          path: upstream/winlator/app/build/outputs/apk/standard/debug/*.apk
           if-no-files-found: error
           retention-days: 14
