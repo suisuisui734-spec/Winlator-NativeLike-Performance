@@ -335,7 +335,7 @@ replace(M,
             int id = getNextContainerId();''',
     "ContainerManager clears previous creation error")
 replace(M,
-'''            File containerDir = new File(homeDir, ImageFs.USER+ "-"+id);
+'''            File containerDir = new File(homeDir, ImageFs.USER+"-"+id);
             if (!containerDir.exists() && !containerDir.mkdirs()) return null;
 
             Container container = new Container(id, this);''',
