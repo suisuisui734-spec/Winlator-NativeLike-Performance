@@ -322,8 +322,8 @@ if "deleteDownloadedRuntimeArchive" not in value:
     value = value.replace(close, helper + close, 1)
 write(contentsFragment, value)
 
-// Keep the container editor open and surface a useful error when runtime/prefix
-// extraction fails; the original code silently navigated away on a null result.
+# Keep the container editor open and surface a useful error when runtime/prefix
+# extraction fails; the original code silently navigated away on a null result.
 detail = JAVA / "ContainerDetailFragment.java"
 value = read(detail)
 old_callback = """                        if (container != null) {
