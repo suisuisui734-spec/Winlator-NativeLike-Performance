@@ -22,8 +22,12 @@ launcher = read("xenvironment/components/GuestProgramLauncherComponent.java")
 containers_fragment = read("ContainersFragment.java")
 image_fs = read("xenvironment/ImageFs.java")
 installer = read("xenvironment/ImageFsInstaller.java")
+gradle = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
 
 checks = {
+    "standard APK uses the NativeLike Performance package ID": 'applicationId "com.winlator.nativelikeperformance"' in gradle,
+    "standard APK label is Winlator NativeLike Performance": 'resValue "string", "app_name", "Winlator NativeLike Performance"' in gradle,
+    "standard APK no longer uses the Winlator Mali package ID": 'applicationId "com.winlator.mali"' not in gradle,
     "Bionic ImageFs is the active filesystem model": "class ImageFs" in image_fs and "getRootDir()" in image_fs,
     "first-launch ImageFs installer exists": "installIfNeeded" in installer and "imagefs" in installer.lower(),
     "runtime manager fetches the latest GameNative release": "api.github.com/repos/GameNative/proton-wine/releases/latest" in downloader,
