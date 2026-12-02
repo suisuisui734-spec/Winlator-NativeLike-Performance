@@ -5,30 +5,15 @@
   "components": [
     {
       "type": "FEXCore",
-      "name": "FEXCore-2611-ae495b971.wcp",
-      "repository": "https://github.com/merkezekre2026/fexcore-wcp",
-      "release_tag": "fex-nightly-2611-ae495b971",
-      "published_at": "2026-11-07T10:01:10Z",
-      "download_url": "https://github.com/merkezekre2026/fexcore-wcp/releases/download/fex-nightly-2611-ae495b971/FEXCore-2611-ae495b971.wcp",
-      "size_bytes": 1105496,
-      "sha256": "fecfa1e86341185a91d6830371fcbc9f512a40b0fff7f3d8ed1ff0d4d55485e1",
-      "publisher_documented_contents": [
-        "profile.json (type FEXCore)",
-        "system32/libarm64ecfex.dll",
-        "system32/libwow64fex.dll"
-      ],
-      "status": "metadata_verified_archive_not_downloaded_or_inspected_abi_not_tested"
-    },
-    {
-      "type": "FEXCore",
-      "name": "FEXCore-2611-official-ppa.wcp",
+      "name": "FEXCore-2611.1-PPA.wcp",
       "repository": "https://github.com/The412Banner/Nightlies",
-      "release_tag": "nightly-20261201-081746",
-      "published_at": "2026-12-01T08:18:05Z",
-      "download_url": "https://github.com/The412Banner/Nightlies/releases/download/nightly-20261201-081746/FEXCore-2611-official-ppa.wcp",
-      "size_bytes": 1531884,
-      "sha256": "5ccc636d5cef870997403beacaaf1bafb307370a4e70cb90fa19b78241a84669",
-      "status": "metadata_verified_archive_not_downloaded_or_inspected_abi_not_tested"
+      "release_tag": "FEXCore-2611.1",
+      "published_at": "2026-11-11T19:43:00Z",
+      "download_url": "https://github.com/The412Banner/Nightlies/releases/download/FEXCore-2611.1/FEXCore-2611.1-PPA.wcp",
+      "size_bytes": 1732278,
+      "sha256": "86cdea29156f2bdcf54bc2b2557c5b7687314c84bc2910224a6df65b469bafbb",
+      "status": "release_metadata_verified_archive_validation_pending_device_abi_untested",
+      "notes": "Stable 2611.1 FEX-team PPA DLL build repackaged unchanged; plain non-unix variant selected until Wine/Proton runtime proves unixlib loader support."
     },
     {
       "type": "WOWBox64",
@@ -39,7 +24,8 @@
       "download_url": "https://github.com/The412Banner/Nightlies/releases/download/nightly-20261201-081746/WOWBox64-0.4.5-75df2bebe.wcp",
       "size_bytes": 904880,
       "sha256": "b4db2489a647cadaea59e24af622c098dc4987bc97d0141f4a982fd576e1f493",
-      "status": "metadata_verified_archive_not_downloaded_or_inspected_abi_not_tested"
+      "status": "release_metadata_verified_archive_validation_pending_device_abi_untested",
+      "notes": "Candidate only; its integration and compatibility with the chosen Wine ARM64EC build are not established."
     }
   ],
   "filesystem_payload": {
@@ -60,5 +46,6 @@
       }
     ]
   },
-  "integration_gate": "Do not expose these packages in the app until the Bionic ImageFS backend exists, WCP archives are inspected, profile schemas are adapted to Official's component manager, runtime ownership is per-container, and ARM64EC launcher tests pass."
+  "integration_gate": "Do not expose these packages in the app until the Bionic ImageFS backend exists, WCP archives are inspected, profile schemas are adapted to Official's component manager, runtime ownership is per-container, and ARM64EC launcher tests pass.",
+  "component_validation": "CI downloads pinned candidate WCPs, verifies SHA-256 and inspects tar.zst members/profile.json without installing or exposing them in the APK."
 }
