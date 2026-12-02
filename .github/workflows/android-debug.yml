@@ -65,6 +65,15 @@ jobs:
       - name: Apply project patches to pinned upstream
         run: bash scripts/prepare-upstream.sh
 
+      - name: Test adaptive Box64 engine classifier
+        run: |
+          TEST_CLASSES="$RUNNER_TEMP/nativelike-profile-tests"
+          mkdir -p "$TEST_CLASSES"
+          javac -d "$TEST_CLASSES" \
+            upstream/winlator/app/app/src/main/java/com/winlator/box64/GameRuntimeProfileDetector.java \
+            tests/GameRuntimeProfileDetectorTest.java
+          java -cp "$TEST_CLASSES" GameRuntimeProfileDetectorTest
+
       - name: Audit Bionic port readiness while preserving Official source
         run: python3 scripts/validate-bionic-port-readiness.py
 
