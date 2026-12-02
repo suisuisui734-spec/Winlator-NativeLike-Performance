@@ -63,7 +63,7 @@ jobs:
           APK="$(find upstream/winlator/app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
           test -n "$APK"
           "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "$APK" | grep -Fx "com.winlator.nativelikeperformance"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-label "$APK" | grep -Fx "Winlator NativeLike Performance"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -Fx "application-label:'Winlator NativeLike Performance'"
 
       - name: Upload NativeLike Bionic debug APK
         uses: actions/upload-artifact@v4
