@@ -398,6 +398,29 @@ replace(M,
     "ContainerManager reports all creation failures")
 
 
+# Refresh the list when returning from the detail page. The editor creates its
+# own ContainerManager, so the list fragment must reload persisted ImageFs data.
+L = "ContainersFragment.java"
+replace(L,
+'''    private void loadContainersList() {
+        ArrayList<Container> containers = manager.getContainers();''',
+'''    @Override
+    public void onResume() {
+        super.onResume();
+        if (getContext() != null && recyclerView != null && emptyTextView != null) {
+            manager = new ContainerManager(getContext());
+            loadContainersList();
+        }
+    }
+
+    private void loadContainersList() {
+        ArrayList<Container> containers = manager.getContainers();''',
+    "ContainersFragment reloads containers on resume")
+replace(L,
+'''Would you like to download Proton 10 arm64ec (Recommended) now?''',
+'''Would you like to download the latest Proton ARM64EC runtime now?''',
+    "ContainersFragment offers latest ARM64EC Proton")
+
 # The editor stays open on failure instead of returning to an empty container list.
 D = "ContainerDetailFragment.java"
 replace(D,
