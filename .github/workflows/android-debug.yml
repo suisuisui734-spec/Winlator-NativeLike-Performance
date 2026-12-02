@@ -2,7 +2,7 @@ name: Android debug build - NativeLike Official Performance
 
 on:
   push:
-    branches: [main, feature/nativelike-official-core]
+    branches: [main, feature/nativelike-official-core, feature/nativelike-bionic-fexcore-port]
   pull_request:
   workflow_dispatch:
 
