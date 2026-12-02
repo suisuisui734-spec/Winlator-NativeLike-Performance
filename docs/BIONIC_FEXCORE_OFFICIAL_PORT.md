@@ -102,3 +102,13 @@ As of the current candidate revisions:
 - WoWBox64 0.4.5 WCP: size and SHA-256 match; Zstandard tar and profile mapping validated.
 - Both CI runs built the Debug APK and verified application ID `com.winlator.nativelikeperformance` and launcher label `Winlator NativeLike Performance`.
 - These results do not implement or prove the Bionic ImageFS backend, Wine ARM64EC runtime ABI, FEX/WoWBox64 installation lifecycle, prefix-pack mapping, direct ARM64EC launch or device performance.
+
+
+### Additional ImageFS source audit (2026-12-02)
+
+The audit ledger is maintained in [porting/imagefs-source-audit.json](../porting/imagefs-source-audit.json). It records two leads without approving either as a production payload:
+
+- A SourceForge asset index reports an imagefs.txz (183,231,056 bytes; SHA-256 f96d362b7e148e86ab0d2c290978bf39b38e5c7ffc8ae4adf1d2a65c62bbb780) originating from assets/imagefs.txz inside a third-party Winlator LLM debug APK. This is not a standalone independently published ImageFS release, so the digest is an investigation lead only.
+- Other-backup/winlator-imagefs-v2 exposes split filesystem/runtime release assets, but its complete source manifest, exact ImageFS composition, licensing and immutable provenance have not been independently audited here.
+
+Neither candidate is enabled, downloaded into the APK, or treated as verified Bionic payload. Official RootFS remains the only supported filesystem backend until all approval gates in the audit ledger pass.
