@@ -9,6 +9,7 @@ EXPECTED_APP_COMMIT="a030f552f452158a2db64fdb32b490fa19c0b48d"
 PATCH_FILE="$ROOT_DIR/patches/0001-box64-balanced-default.patch"
 MULTI_RUNTIME_INTEGRATION="$ROOT_DIR/scripts/integrate-multi-runtime.py"
 NATIVELIKE_INTEGRATION="$ROOT_DIR/scripts/integrate-nativelike-performance.py"
+CONTAINER_LIFECYCLE_INTEGRATION="$ROOT_DIR/scripts/integrate-container-lifecycle.py"
 
 fail() {
   echo "ERROR: $*" >&2
@@ -36,6 +37,7 @@ fi
 
 python3 "$MULTI_RUNTIME_INTEGRATION"
 python3 "$NATIVELIKE_INTEGRATION"
+python3 "$CONTAINER_LIFECYCLE_INTEGRATION"
 
 APP_JAVA="$APP_DIR/app/src/main/java/com/winlator"
 grep -q 'detectWineArchiveType' "$APP_JAVA/core/WineInstaller.java" \
@@ -69,3 +71,4 @@ grep -q 'com.winlator.nativelikeperformance.FileProvider' "$APP_DIR/app/src/main
   || fail "NativeLike FileProvider Java authority was not integrated"
 echo "Prepared pinned official Winlator with NativeLike identity, Box64 tuning and optional multi-runtime Wine management."
 echo "Stock Stability, Intermediate and Performance presets remain selectable."
+echo "Official container create/save/reopen/launch lifecycle guards are integrated."
