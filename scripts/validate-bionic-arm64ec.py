@@ -24,6 +24,7 @@ launcher = read(JAVA / "xenvironment/components/GuestProgramLauncherComponent.ja
 image_fs = read(JAVA / "xenvironment/ImageFs.java")
 image_installer = read(JAVA / "xenvironment/ImageFsInstaller.java")
 containers_fragment = read(JAVA / "ContainersFragment.java")
+container_detail = read(JAVA / "ContainerDetailFragment.java")
 layout = read(BASE / "res/layout/contents_fragment.xml")
 
 checks = {
@@ -40,6 +41,7 @@ checks = {
     "WineInfo recognizes ARM64EC runtime identifiers": "isArm64EC()" in wine_info and "arm64ec" in wine_info.lower(),
     "container creation extracts the selected runtime's own prefix pack": "extractContainerPatternFile(container, container.getWineVersion(), contentsManager" in container_manager and 'new File(wineInfo.path + "/prefixPack.txz")' in container_manager,
     "ARM64EC Wine runs direct with FEXCore HODLL path": "wineInfo.isArm64EC()" in launcher and 'envVars.put("HODLL", "libwow64fex.dll")' in launcher,
+    "container creation failure remains visible in the editor": "if (container == null)" in container_detail and "R.string.unable_to_create_container" in container_detail and '<string name="unable_to_create_container">' in strings,
     "container list refreshes after tab resume": "public void onResume()" in containers_fragment and "manager = new ContainerManager(getContext())" in containers_fragment,
     "imagefs-only payload remains a build prerequisite": "preBuild.dependsOn(downloadImageFS)" in gradle,
 }
