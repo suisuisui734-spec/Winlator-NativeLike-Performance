@@ -95,8 +95,8 @@ for candidate in candidate_inventory.get("components", []):
         fail("candidate package is missing a 64-character SHA-256 digest")
     if int(candidate.get("size_bytes", 0)) <= 0:
         fail("candidate package size must be positive")
-    if candidate.get("status") != "metadata_verified_archive_not_downloaded_or_inspected_abi_not_tested":
-        fail("candidate status must not imply archive or device verification")
+    if candidate.get("status") != "release_metadata_verified_archive_validation_pending_device_abi_untested":
+        fail("candidate status must accurately distinguish release metadata from archive/device verification")
 
 if candidate_inventory.get("filesystem_payload", {}).get("status") != "blocked_no_trusted_standalone_bionic_imagefs_payload_verified":
     fail("Bionic filesystem payload blocker must remain explicit")
