@@ -70,7 +70,7 @@ def inspect(candidate: dict) -> None:
             fail(f"{candidate['name']}: invalid file mapping")
         source, target = entry.get("source", ""), entry.get("target", "")
         validate_member_name(source)
-        if not isinstance(target, str) or not (target.startswith("\${system32}/") or target.startswith("\${syswow64}/")):
+        if not isinstance(target, str) or not (target.startswith("$" + "{system32}/") or target.startswith("$" + "{syswow64}/")):
             fail(f"{candidate['name']}: unexpected target mapping {target!r}")
         if source not in names:
             fail(f"{candidate['name']}: mapped source missing: {source}")
