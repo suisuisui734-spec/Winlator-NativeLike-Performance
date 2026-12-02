@@ -34,7 +34,7 @@ Introduce a separate backend object (do not replace `RootFS` in-place):
 - Explicit backend identity in container metadata. The selected backend must resolve consistently in file manager, container manager, Wine installer, X server environment, audio and launcher.
 - A failed or incomplete Bionic install must leave Official RootFS usable.
 
-**Payload blocker:** the Bionic reference branch's historical build script downloads a split `imagefs.txz` and its checksum from the old `winlator3/winlator-extra` GitLab location. That payload location has not been verified as currently accessible, so this port must not hard-code it as a trusted production source. Before implementation can ship, identify a maintained, immutable payload source with a published SHA-256, architecture and licensing/provenance information.
+**Payload blocker:** a third-party repository documents an `imagefs.txz` extracted from a Winlator LLM APK and provides a size and SHA-256 for that extracted file. This is useful as an investigation lead, but it is not an independently maintained standalone ImageFS release with complete package manifest, reproducible provenance and clearly bounded licensing information. The historical `winlator3/winlator-extra` GitLab source is also not verified as a current trusted source. Do not bundle either source as production payload until its origin, architecture, package manifest, license/provenance and digest are independently verified.
 
 ### 2. Wine/Proton runtime identity and ABI checks — not yet implemented
 
@@ -50,14 +50,10 @@ Installation must validate ELF class, machine and dynamic dependencies before pr
 
 ### 3. FEXCore/WoWBox64 lifecycle — not yet implemented
 
-Pinned candidates are listed in `porting/component-candidates.json`: FEXCore 2611.1 PPA stable and WOWBox64 0.4.5, each with release size and SHA-256 metadata. The plain FEXCore PPA package is selected for initial compatibility work; its `-unix` variant is deliberately not selected until the exact Wine/Proton runtime proves it supports the FEX unixlib loader. CI now downloads these pinned WCP candidates, checks byte size and SHA-256, inspects the Zstandard tar members and `profile.json` mappings, and rejects unsafe paths or missing FEX DLLs. Passing this archive check does not prove runtime ABI compatibility or device functionality.
+Pinned candidates are listed in `porting/component-candidates.json`: FEXCore 2611.1 PPA stable and WOWBox64 0.4.5, each with release size and SHA-256 metadata. The plain FEXCore PPA package is selected for initial compatibility work; its `-unix` variant is deliberately not selected until the exact Wine/Proton runtime proves it supports the FEX unixlib loader. CI downloads these pinned WCP candidates, checks byte size and SHA-256, inspects the Zstandard tar members and `profile.json` mappings, and rejects unsafe paths or missing FEX DLLs. Both pinned packages passed these checks in CI runs [#296](https://github.com/suisuisui734-spec/Winlator-NativeLike-Performance/actions/runs/46816153936) and [#297](https://github.com/suisuisui734-spec/Winlator-NativeLike-Performance/actions/runs/46816160075). This verifies package integrity and layout only; it does not prove runtime ABI compatibility or device functionality.
 
 
-A first inventory of candidate WCP artifacts is recorded in \`porting/component-candidates.json\`. It currently records immutable GitHub release URLs and published SHA-256 values for:
-- FEXCore 2611 packages from \`merkezekre2026/fexcore-wcp\` and \`The412Banner/Nightlies\`.
-- WOWBox64 0.4.5 from \`The412Banner/Nightlies\`.
-
-The FEXCore package publisher documents a WCP manifest plus \`system32/libarm64ecfex.dll\` and \`system32/libwow64fex.dll\`. This documents the expected payload shape, but is not proof the archive has been inspected or works with the Official RootFS. These artifacts are candidate component payloads only; no FEXCore/WOWBox64 selection is exposed in the APK.
+The candidate inventory in `porting/component-candidates.json` records immutable GitHub release URLs and SHA-256 values. Both pinned archives have now been downloaded and inspected by CI, including the expected profile mapping and required FEX DLL files. They remain candidate payloads only: they are not installed or selectable in the APK, and compatibility with the selected Wine ARM64EC build and device has not been established.
 
 Use Official's component manager rather than importing CMod's Content framework wholesale:
 
@@ -96,3 +92,13 @@ Required validation before calling the port complete:
 ## Current release statement
 
 This branch is **port preparation**, not a Bionic/ARM64EC release. The current app continues to use Official RootFS + Box64. Do not display Bionic, ARM64EC or FEXCore as available features until the implementation and device gates above pass.
+
+
+## CI verification snapshot
+
+As of the current candidate revisions:
+
+- FEXCore 2611.1 PPA WCP: size and SHA-256 match; Zstandard tar and profile mapping validated; required `libarm64ecfex.dll` and `libwow64fex.dll` entries present and mapped.
+- WoWBox64 0.4.5 WCP: size and SHA-256 match; Zstandard tar and profile mapping validated.
+- Both CI runs built the Debug APK and verified application ID `com.winlator.nativelikeperformance` and launcher label `Winlator NativeLike Performance`.
+- These results do not implement or prove the Bionic ImageFS backend, Wine ARM64EC runtime ABI, FEX/WoWBox64 installation lifecycle, prefix-pack mapping, direct ARM64EC launch or device performance.

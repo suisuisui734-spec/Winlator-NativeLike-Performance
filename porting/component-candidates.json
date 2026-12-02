@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "purpose": "Candidate component inventory for a future Official-source Bionic/ARM64EC port. These files are not downloaded, bundled, installed or selectable by the current APK.",
+  "purpose": "Candidate component inventory for the Official-source Bionic/ARM64EC port. The pinned FEXCore and WoWBox64 WCP archives passed CI integrity and archive-structure validation; they remain unintegrated, not installed, and not selectable by the current APK.",
   "source_base": "Official Winlator only; third-party WCP repositories are component artifact sources, not application source bases.",
   "components": [
     {
@@ -12,7 +12,7 @@
       "download_url": "https://github.com/The412Banner/Nightlies/releases/download/FEXCore-2611.1/FEXCore-2611.1-PPA.wcp",
       "size_bytes": 1732278,
       "sha256": "86cdea29156f2bdcf54bc2b2557c5b7687314c84bc2910224a6df65b469bafbb",
-      "status": "release_metadata_verified_archive_validation_pending_device_abi_untested",
+      "status": "archive_sha256_and_structure_verified_device_abi_untested_not_integrated",
       "notes": "Stable 2611.1 FEX-team PPA DLL build repackaged unchanged; plain non-unix variant selected until Wine/Proton runtime proves unixlib loader support."
     },
     {
@@ -24,7 +24,7 @@
       "download_url": "https://github.com/The412Banner/Nightlies/releases/download/nightly-20261201-081746/WOWBox64-0.4.5-75df2bebe.wcp",
       "size_bytes": 904880,
       "sha256": "b4db2489a647cadaea59e24af622c098dc4987bc97d0141f4a982fd576e1f493",
-      "status": "release_metadata_verified_archive_validation_pending_device_abi_untested",
+      "status": "archive_sha256_and_structure_verified_device_abi_untested_not_integrated",
       "notes": "Candidate only; its integration and compatibility with the chosen Wine ARM64EC build are not established."
     }
   ],
@@ -43,6 +43,10 @@
       {
         "source": "old winlator3/winlator-extra GitLab imagefs.txz split endpoint",
         "reason": "Historical URL from archived CMod build script; current availability and checksum provenance not verified."
+      },
+      {
+        "source": "FrontMage/winlator-llm APK asset documented by ashmerra/wehavephones",
+        "reason": "A size and SHA-256 are documented for imagefs.txz extracted from a third-party APK, but it is not published as an independently maintained standalone release with complete package provenance and an independently auditable source manifest. Treat it as an investigation lead, not an approved production payload."
       }
     ]
   },

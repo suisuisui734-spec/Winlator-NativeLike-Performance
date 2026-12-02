@@ -95,12 +95,12 @@ for candidate in candidate_inventory.get("components", []):
         fail("candidate package is missing a 64-character SHA-256 digest")
     if int(candidate.get("size_bytes", 0)) <= 0:
         fail("candidate package size must be positive")
-    if candidate.get("status") != "release_metadata_verified_archive_validation_pending_device_abi_untested":
+    if candidate.get("status") != "archive_sha256_and_structure_verified_device_abi_untested_not_integrated":
         fail("candidate status must accurately distinguish release metadata from archive/device verification")
 
 if candidate_inventory.get("filesystem_payload", {}).get("status") != "blocked_no_trusted_standalone_bionic_imagefs_payload_verified":
     fail("Bionic filesystem payload blocker must remain explicit")
 
 print(f"Readiness audit completed; {len(unfinished)} port gates remain open.")
-print(f"PASS: {len(candidate_inventory.get('components', []))} FEXCore/WOWBox64 candidates have release metadata and SHA-256 records.")
-print("BLOCKED: no trusted standalone Bionic ImageFS payload has been verified.")
+print(f"PASS: {len(candidate_inventory.get('components', []))} FEXCore/WOWBox64 candidate archives passed CI SHA-256 and structure validation.")
+print("BLOCKED: no independently published standalone Bionic ImageFS payload with complete provenance has been approved.")

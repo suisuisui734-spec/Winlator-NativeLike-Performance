@@ -17,7 +17,7 @@
     "verified_bionic_imagefs_payload": "blocked_unverified_source",
     "container_backend_selection": "not_started",
     "arm64ec_wine_identity_and_abi_probe": "not_started",
-    "fexcore_and_wowbox64_component_lifecycle": "candidate_artifacts_catalogued_not_integrated",
+    "fexcore_and_wowbox64_component_lifecycle": "candidate_archives_sha256_and_structure_verified_not_integrated",
     "arm64ec_direct_launcher": "not_started",
     "arm64ec_prefix_pack_mapping": "not_started",
     "bionic_sysv_shm_native_support": "not_started",
@@ -26,5 +26,5 @@
   },
   "release_gate": "do_not_claim_bionic_or_arm64ec_support_until_all_required_port_status_items_are_implemented_and_device_tested",
   "component_candidates_file": "porting/component-candidates.json",
-  "component_candidates_note": "FEXCore and WOWBox64 WCP releases have GitHub SHA-256 metadata; archives have not been downloaded/inspected and compatibility with Official RootFS has not been tested."
+  "component_candidates_note": "Pinned FEXCore 2611.1 PPA and WoWBox64 0.4.5 WCP archives passed CI size, SHA-256, Zstandard tar, profile mapping, safe-path and required-file checks in runs 46816153936 and 46816160075. They remain candidate artifacts only; no installation lifecycle, per-container ownership, runtime ABI compatibility or device test has been implemented."
 }
