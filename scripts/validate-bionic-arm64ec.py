@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate the NativeLike Bionic CMod source and ARM64EC runtime path."""
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(sys.argv[1]).resolve()
@@ -43,7 +44,7 @@ checks = {
     "online manager selects only Winlator CMOD ARM64EC WCP.XZ": 'name.startsWith("proton-wine-")' in downloader and 'name.endsWith("-arm64ec.wcp.xz")' in downloader,
     "online manager requires and verifies published SHA-256": 'optString("digest"' in downloader and "MessageDigest.getInstance" in downloader and "SHA-256 mismatch" in downloader,
     "online download is wired into the visible Components UI": "BTLatestProtonARM64EC" in layout and "ProtonArm64EcDownloader.downloadLatestArm64Ec" in contents_fragment,
-    "failed runtime promotion cannot report false installation success": "callback.onFailed(InstallFailedReason.ERROR_UNKNOWN, null);\n            return;\n        }\n\n        callback.onSucceed(profile);" in contents_manager,
+    "failed runtime promotion cannot report false installation success": bool(re.search(r"if \(!getTmpDir\(context\)\.renameTo\(installPath\)\)\s*\{\s*callback\.onFailed\(InstallFailedReason\.ERROR_UNKNOWN, null\);\s*return;\s*\}\s*callback\.onSucceed\(profile\);", contents_manager)),
     "downloaded WCP uses existing profile validation and install flow": "onActivityResult(MainActivity.OPEN_FILE_REQUEST_CODE" in contents_fragment and "manager.extraContentFile(data.getData(), callback)" in contents_fragment,
     "WineInfo recognizes ARM64EC runtime identifiers": "isArm64EC()" in wine_info and "arm64ec" in wine_info.lower(),
     "container creation extracts the selected runtime's own prefix pack": "extractContainerPatternFile(container, container.getWineVersion(), contentsManager" in container_manager and 'new File(wineInfo.path + "/prefixPack.txz")' in container_manager,
