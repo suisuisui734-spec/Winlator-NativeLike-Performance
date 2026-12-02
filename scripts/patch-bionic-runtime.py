@@ -453,4 +453,17 @@ replace(D,
                     });''',
     "ContainerDetailFragment keeps editor open on failure")
 
-print("Applied Bionic Proton ARM64EC online runtime, integrity, prefix and launcher checks.")
+# Keep the distributable identity owned by this project. The Bionic source
+# reference may have its own upstream branding, but the standard APK must not.
+G = ROOT / "app/build.gradle"
+gradle = G.read_text(encoding="utf-8")
+old_identity = '            applicationId "com.winlator.mali"\n            resValue "string", "app_name", "Winlator Mali"'
+new_identity = '            applicationId "com.winlator.nativelikeperformance"\n            resValue "string", "app_name", "Winlator NativeLike Performance"'
+if old_identity in gradle:
+    if gradle.count(old_identity) != 1:
+        raise SystemExit("ERROR app identity: expected exactly one standard Mali flavor block")
+    G.write_text(gradle.replace(old_identity, new_identity, 1), encoding="utf-8")
+elif new_identity not in gradle:
+    raise SystemExit("ERROR app identity: expected standard flavor block not found")
+
+print("Applied Bionic Proton ARM64EC runtime integration and project-owned app identity.")
