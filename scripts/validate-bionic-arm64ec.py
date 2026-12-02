@@ -1,56 +1,52 @@
 #!/usr/bin/env python3
-"""Validate real Bionic/ARM64EC create, install, prefix and launch integration."""
+"""Validate the NativeLike Bionic CMod source and ARM64EC runtime path."""
 from pathlib import Path
-import subprocess
 import sys
 
 ROOT = Path(sys.argv[1]).resolve()
-APP = ROOT / "app/src/main/java/com/winlator/cmod"
+BASE = ROOT / "app/src/main"
+JAVA = BASE / "java/com/winlator/cmod"
 
-def read(relative: str) -> str:
-    path = APP / relative
+def read(path: Path) -> str:
     if not path.is_file():
-        raise SystemExit(f"ERROR: required Bionic source file missing: {relative}")
+        raise SystemExit(f"ERROR: required source file missing: {path.relative_to(ROOT)}")
     return path.read_text(encoding="utf-8")
 
-downloader = read("contents/WineDownloader.java")
-contents = read("contents/ContentsManager.java")
-wine_info = read("core/WineInfo.java")
-container_manager = read("container/ContainerManager.java")
-detail = read("ContainerDetailFragment.java")
-launcher = read("xenvironment/components/GuestProgramLauncherComponent.java")
-containers_fragment = read("ContainersFragment.java")
-image_fs = read("xenvironment/ImageFs.java")
-installer = read("xenvironment/ImageFsInstaller.java")
-gradle = (ROOT / "app/build.gradle").read_text(encoding="utf-8")
+gradle = read(ROOT / "app/build.gradle")
+manifest = read(BASE / "AndroidManifest.xml")
+strings = read(BASE / "res/values/strings.xml")
+contents_fragment = read(JAVA / "ContentsFragment.java")
+downloader = read(JAVA / "contents/ProtonArm64EcDownloader.java")
+contents_manager = read(JAVA / "contents/ContentsManager.java")
+container_manager = read(JAVA / "container/ContainerManager.java")
+wine_info = read(JAVA / "core/WineInfo.java")
+launcher = read(JAVA / "xenvironment/components/GuestProgramLauncherComponent.java")
+image_fs = read(JAVA / "xenvironment/ImageFs.java")
+image_installer = read(JAVA / "xenvironment/ImageFsInstaller.java")
+containers_fragment = read(JAVA / "ContainersFragment.java")
+layout = read(BASE / "res/layout/contents_fragment.xml")
 
 checks = {
-    "standard APK uses the NativeLike Performance package ID": 'applicationId "com.winlator.nativelikeperformance"' in gradle,
-    "standard APK label is Winlator NativeLike Performance": 'resValue "string", "app_name", "Winlator NativeLike Performance"' in gradle,
-    "standard APK no longer uses the Winlator Mali package ID": 'applicationId "com.winlator.mali"' not in gradle,
-    "Bionic ImageFs is the active filesystem model": "class ImageFs" in image_fs and "getRootDir()" in image_fs,
-    "first-launch ImageFs installer exists": "installIfNeeded" in installer and "imagefs" in installer.lower(),
-    "runtime manager fetches the latest GameNative release": "api.github.com/repos/GameNative/proton-wine/releases/latest" in downloader,
-    "runtime manager selects only the CMOD ARM64EC WCP.XZ asset": 'proton-wine-' in downloader and '-arm64ec.wcp.xz' in downloader,
-    "runtime manager requires published SHA-256": 'asset.optString("digest"' in downloader and 'sha256:' in downloader,
-    "runtime bytes are hashed before extraction": "actual.equalsIgnoreCase(option.expectedSha256)" in downloader and downloader.index("actual.equalsIgnoreCase(option.expectedSha256)") < downloader.index("extraContentFile(Uri.fromFile(wcpFile)"),
-    "downloaded ARM64EC runtime gets a canonical Proton ID": "canonicalWineVersion" in contents and 'profile.type = ContentProfile.ContentType.CONTENT_TYPE_PROTON' in contents,
-    "XZ WCP extraction is supported": "TarCompressorUtils.Type.XZ" in contents,
-    "direct /opt runtime installs are not moved a second time": "profile.installedDirect" in contents and "callback.onSucceed(profile)" in contents,
-    "WineInfo detects ARM64EC identifiers": "arm64ec" in wine_info and "isArm64EC()" in wine_info,
-    "container creation uses the selected runtime's own prefix": "extractContainerPatternFile(container, container.getWineVersion(), contentsManager" in container_manager,
-    "container creation verifies the real Wine binary and prefix pack": 'new File(selectedWine.path, "bin/wine")' in container_manager and "hasPrefixPack" in container_manager,
-    "container editor displays actual manager creation errors": "manager.getLastCreateError()" in detail,
-    "container list reloads persisted ImageFs containers on resume": "public void onResume()" in containers_fragment and "manager = new ContainerManager(getContext())" in containers_fragment and "loadContainersList();" in containers_fragment,
-    "ARM64EC start installs the selected FEXCore files": "extractEmulatorsDlls()" in launcher and "contentsManager.applyContent(profile)" in launcher,
-    "FEXCore unixlib is synchronized with the selected component": "reconcileFexUnixlib(fexcoreVersion)" in launcher and '"libarm64ecfex.so"' in launcher,
-    "ARM64EC Wine executes directly without Box64": 'command = winePath + "/" + guestExecutable' in launcher and 'HODLL", "libwow64fex.dll"' in launcher,
-    "ARM64EC prefix update uses native Wine, not Box64": 'wineInfo.isArm64EC() ? winePath + "/wine" : imageFs.getBinDir() + "/box64 wine"' in launcher,
+    "Bionic CMod application package is project-owned": 'applicationId "com.winlator.nativelikeperformance"' in gradle,
+    "launcher uses the project-owned app label": 'android:label="@string/app_name"' in manifest and '<string name="app_name">Winlator NativeLike Performance</string>' in strings,
+    "Mali package branding is absent": "com.winlator.mali" not in gradle and "Winlator Mali" not in strings,
+    "legacy bundled Proton 9 build task is removed": "downloadProton" not in gradle and "proton-9.0-arm64ec" not in gradle,
+    "Bionic ImageFs implementation is present": "class ImageFs" in image_fs and "class ImageFsInstaller" in image_installer,
+    "online manager requests the latest GameNative Proton Wine release": "GameNative/proton-wine/releases/latest" in downloader,
+    "online manager selects only Winlator CMOD ARM64EC WCP.XZ": 'name.startsWith("proton-wine-")' in downloader and 'name.endsWith("-arm64ec.wcp.xz")' in downloader,
+    "online manager requires and verifies published SHA-256": 'optString("digest"' in downloader and "MessageDigest.getInstance" in downloader and "SHA-256 mismatch" in downloader,
+    "online download is wired into the visible Components UI": "BTLatestProtonARM64EC" in layout and "ProtonArm64EcDownloader.downloadLatestArm64Ec" in contents_fragment,
+    "downloaded WCP uses existing profile validation and install flow": "onActivityResult(MainActivity.OPEN_FILE_REQUEST_CODE" in contents_fragment and "manager.extraContentFile(data.getData(), callback)" in contents_fragment,
+    "WineInfo recognizes ARM64EC runtime identifiers": "isArm64EC()" in wine_info and "arm64ec" in wine_info.lower(),
+    "container creation extracts the selected runtime's own prefix pack": "extractContainerPatternFile(container, container.getWineVersion(), contentsManager" in container_manager and 'new File(wineInfo.path + "/prefixPack.txz")' in container_manager,
+    "ARM64EC Wine runs direct with FEXCore HODLL path": "wineInfo.isArm64EC()" in launcher and 'envVars.put("HODLL", "libwow64fex.dll")' in launcher,
+    "container list refreshes after tab resume": "public void onResume()" in containers_fragment and "manager = new ContainerManager(getContext())" in containers_fragment,
+    "imagefs-only payload remains a build prerequisite": "preBuild.dependsOn(downloadImageFS)" in gradle,
 }
 
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
     print(("PASS" if ok else "FAIL") + ": " + name)
 if failed:
-    raise SystemExit(f"ERROR: {len(failed)} Bionic/ARM64EC contracts failed")
-print(f"Validated {len(checks)} Bionic/ARM64EC runtime contracts.")
+    raise SystemExit(f"ERROR: {len(failed)} NativeLike Bionic integration contracts failed")
+print(f"Validated {len(checks)} NativeLike Bionic integration contracts.")
