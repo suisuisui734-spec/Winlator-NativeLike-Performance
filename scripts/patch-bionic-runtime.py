@@ -67,7 +67,7 @@ write(gradle, value)
 contentsManager = JAVA / "contents/ContentsManager.java"
 value = read(contentsManager)
 old_catalog = "https://gitlab.com/winlator3/winlator-extra/-/raw/main/contents.json"
-new_catalog = "https://raw.githubusercontent.com/StevenMXZ/Winlator-Contents/main/contents.json"
+new_catalog = "https://raw.githubusercontent.com/nicholasx417/WinNative-Components/main/contents.json"
 if old_catalog in value:
     value = value.replace(old_catalog, new_catalog, 1)
 elif new_catalog not in value:
